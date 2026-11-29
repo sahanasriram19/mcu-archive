@@ -471,9 +471,19 @@ async function fetchWatchProviders(endpoint, id) {
 // and reused on the next visit — posters then start loading
 // immediately with no searches at all.
 //
-// Matches are kept for 14 days so overviews/ratings still
-// refresh now and then; "no match" results only for a day,
-// so a title TMDB adds art for later gets picked up soon.
+// Matches count as fresh for 14 days. After that they're
+// still used straight away (so a visitor coming back after
+// a long break sees posters at once, not a wait while
+// everything is searched again), then quietly searched
+// again in the background to pick up any changes
+// (refreshLater below). "No match" results last only a day
+// and aren't reused once old, so a title TMDB adds art for
+// later gets picked up soon.
+//
+// First visit: nothing is remembered yet, so the answers
+// shipped with the site in data/tmdb-seed.json (see SEED
+// below) are used instead of searching.
+//
 // Bump CACHE_KEY's version to force everyone to re-search
 // (e.g. after changing the matching rules above).
 //
@@ -535,17 +545,35 @@ function cacheKeyFor(node) {
 
 }
 
+// What's known about a title without searching: this
+// browser's own answer, or else the shipped one (seed).
+// { entry, stale } — stale means "use it, but search again
+// in the background". null means "search now".
 function readCachedLookup(node) {
 
-    const entry = loadCache()[cacheKeyFor(node)];
+    const key = cacheKeyFor(node);
 
-    if (!entry) return null;
+    const own = loadCache()[key];
 
-    const ttl = entry.miss ? MISS_TTL : HIT_TTL;
+    if (own) {
 
-    if (Date.now() - entry.t > ttl) return null;
+        const old = Date.now() - own.t > (own.miss ? MISS_TTL : HIT_TTL);
 
-    return entry;
+        // An old "no match": worth trying again now.
+        if (old && own.miss) return null;
+
+        return { entry: own, stale: old };
+
+    }
+
+    // Shipped with the site. (Its "no match" results aren't
+    // trusted — those titles are searched.) Not refreshed in
+    // the background: update the file instead (SEED below).
+    const shipped = seed && seed[key];
+
+    if (shipped && !shipped.miss) return { entry: shipped, stale: false };
+
+    return null;
 
 }
 
@@ -723,6 +751,81 @@ function writeCachedDetails(node, { info, watch }) {
 
 }
 
+//--------------------------------------------------
+// SEED: data/tmdb-seed.json
+//
+// The TMDB answers for every title, shipped with the site,
+// so a first-time visitor's posters start loading straight
+// away instead of after ~260 searches. It's simply a copy
+// of a browser's lookup cache (CACHE_KEY above), made
+// once all the posters have loaded, with this in the
+// browser console:
+//
+//     copy(localStorage.getItem("mcu-archive:tmdb-lookups:v2"))
+//
+// then pasted into data/tmdb-seed.json. Re-make it after
+// adding titles (new ones are just searched until then).
+// If the file is missing, everything is searched as before.
+//--------------------------------------------------
+
+let seed = null;
+
+const seedReady = fetch("data/tmdb-seed.json")
+    .then(res => res.ok ? res.json() : null)
+    .then(data => { seed = data && typeof data === "object" ? data : null; })
+    .catch(() => { seed = null; });
+
+//--------------------------------------------------
+// BACKGROUND REFRESH
+//
+// Titles whose remembered answer is old (see LOOKUP CACHE)
+// are searched again, one at a time, once things have
+// settled — never holding up a poster.
+//--------------------------------------------------
+
+const REFRESH_DELAY_MS = 8000;  // after the page loads
+const REFRESH_GAP_MS = 300;     // between searches
+
+const refreshQueue = new Map();
+
+let refreshing = false;
+
+function refreshLater(node) {
+
+    const key = cacheKeyFor(node);
+
+    if (!refreshQueue.has(key)) refreshQueue.set(key, node);
+
+    if (refreshing) return;
+
+    refreshing = true;
+
+    setTimeout(runRefresh, REFRESH_DELAY_MS);
+
+}
+
+async function runRefresh() {
+
+    while (refreshQueue.size) {
+
+        const [key, node] = refreshQueue.entries().next().value;
+
+        refreshQueue.delete(key);
+
+        const found = await searchOnce(node);
+
+        if (found) applyMatch(node, found);
+
+        await new Promise(r => setTimeout(r, REFRESH_GAP_MS));
+
+    }
+
+    refreshing = false;
+
+}
+
+//--------------------------------------------------
+
 // Puts a match's details onto the node — shared by fresh
 // searches and cache hits so both behave identically.
 function applyMatch(node, { posterPath, overview, rating, id, endpoint }) {
@@ -758,15 +861,54 @@ function applyMatch(node, { posterPath, overview, rating, id, endpoint }) {
 
 async function fetchPoster(node) {
 
+    // (The shipped answers, if they're still on their way.)
+    await seedReady;
+
     const cached = readCachedLookup(node);
 
     if (cached) {
 
-        if (!cached.miss) applyMatch(node, cached);
+        if (!cached.entry.miss) applyMatch(node, cached.entry);
+
+        if (cached.stale) refreshLater(node);
 
         return;
 
     }
+
+    const found = await searchOnce(node);
+
+    if (found) applyMatch(node, found);
+
+}
+
+// A title that's in two worlds (Deadpool & Wolverine, No
+// Way Home…) has a copy in each, loaded at the same time:
+// they share one search instead of each running their own.
+const searching = new Map();
+
+function searchOnce(node) {
+
+    const key = cacheKeyFor(node);
+
+    let p = searching.get(key);
+
+    if (!p) {
+
+        p = searchTmdb(node).finally(() => searching.delete(key));
+
+        searching.set(key, p);
+
+    }
+
+    return p;
+
+}
+
+// Searches TMDB for a title and remembers the answer (LOOKUP
+// CACHE). Resolves to what was found, or null if nothing
+// was (or the search failed — then nothing is remembered).
+async function searchTmdb(node) {
 
     const title = searchTitle(node.title);
 
@@ -840,15 +982,15 @@ async function fetchPoster(node) {
 
             };
 
-            applyMatch(node, found);
-
             writeCachedLookup(node, found);
 
-        } else {
-
-            writeCachedLookup(node, { miss: true });
+            return found;
 
         }
+
+        writeCachedLookup(node, { miss: true });
+
+        return null;
 
     } catch (err) {
 
@@ -857,6 +999,8 @@ async function fetchPoster(node) {
             node.title,
             err
         );
+
+        return null;
 
     }
 
