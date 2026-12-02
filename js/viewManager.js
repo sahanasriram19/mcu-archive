@@ -204,19 +204,19 @@ function hitsPanel(b, r){
 
 }
 
-// The combined map on a computer: the fit above treats the
-// map as flat, but it's tipped back (js/depth.js), which
+// Every Complete map on a computer (the combined one, and
+// each world's own): the fit above treats the map as flat, but it's tipped back (js/depth.js), which
 // draws its near (bottom) side bigger and lower and its far
 // side smaller and higher — so it sat low, with the bottom
 // world cut off. This measures where every poster really
 // lands on screen at the view's tilt, then shifts the camera
 // until that's centred top to bottom, zooming out a touch if
-// it doesn't fit.
+// it doesn't fit. (Other views keep the plain fit.)
 const TILT_PAD = 24;          // px kept clear above and below
 
-function settleForTilt(cam, fit){
+function settleForTilt(cam, fit, view){
 
-    if(!cam.centre || isCompact()) return fit;
+    if((!cam.centre && !(view && view.key === "complete")) || isCompact()) return fit;
 
     const nodes = visibleNodes();
 
@@ -645,7 +645,7 @@ export function setView(key){
 
     } else if(cameraFor(view).fit){
 
-        const fit = settleForTilt(cameraFor(view), fitCamera(cameraFor(view)));
+        const fit = settleForTilt(cameraFor(view), fitCamera(cameraFor(view)), view);
 
         camera.targetX = fit.x;
         camera.targetY = fit.y;
@@ -1323,7 +1323,7 @@ export function refitView(){
 
     if(!view || !cameraFor(view).fit) return;
 
-    const fit = settleForTilt(cameraFor(view), fitCamera(cameraFor(view)));
+    const fit = settleForTilt(cameraFor(view), fitCamera(cameraFor(view)), view);
 
     camera.targetX = fit.x;
     camera.targetY = fit.y;
