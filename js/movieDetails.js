@@ -16,6 +16,8 @@ import { isWatched, toggleWatched } from "./watched.js";
 import { onWatchlist, toggleWatchlist } from "./watchlist.js";
 import { setLinkTitle, copyLink } from "./links.js";
 import { watchScroll } from "./scrollHints.js";
+import { storyLinksFor, notesReady } from "./storyLinks.js";
+import { startStoryFocus } from "./storyArcs.js";
 import { escapeHtml, safeUrl, safeCss } from "./escape.js";
 
 const overlay = document.createElement("div");
@@ -43,6 +45,7 @@ overlay.innerHTML = `
             <p id="movie-details-overview"></p>
             <div id="movie-details-cast"></div>
             <div id="movie-details-watch"></div>
+            <div id="movie-details-story"></div>
         </div>
     </div>
 `;
@@ -58,6 +61,7 @@ const trailerEl = overlay.querySelector("#movie-details-trailer");
 const moreEl = overlay.querySelector("#movie-details-more");
 const castEl = overlay.querySelector("#movie-details-cast");
 const watchEl = overlay.querySelector("#movie-details-watch");
+const storyEl = overlay.querySelector("#movie-details-story");
 const watchedBtn = overlay.querySelector("#movie-details-watched");
 const watchlistBtn = overlay.querySelector("#movie-details-watchlist");
 const shareBtn = overlay.querySelector("#movie-details-share");
@@ -156,6 +160,7 @@ window.addEventListener("mcu:watched-changed", () => {
 
     renderWatchedButton(openNode);
     renderWatchBefore(openNode);
+    renderStory(openNode);
 
 });
 
@@ -290,6 +295,102 @@ function renderWatchBefore(node){
     });
 
 }
+
+//--------------------------------------------------
+// Story connections (js/storyLinks.js): the titles just
+// before this one in the story and the ones that come
+// next, each with why they connect. A row opens that
+// title's card; "Show on map" closes this card and draws
+// the connections as arcs on the map (js/storyArcs.js).
+//--------------------------------------------------
+
+function renderStory(node){
+
+    const { before, next } = storyLinksFor(node);
+
+    if(!before.length && !next.length){
+
+        storyEl.innerHTML = "";
+
+        return;
+
+    }
+
+    const thumb = n => {
+
+        const url = n.poster
+            ? (typeof n.poster === "string" ? n.poster : (n.poster.small || n.poster.medium))
+            : "";
+
+        return url && safeUrl(url)
+            ? `<img src="${safeUrl(url)}" alt="" loading="lazy">`
+            : `<div class="watch-poster-fallback" style="--c:${safeCss(n.colour)}">${escapeHtml(n.title)}</div>`;
+
+    };
+
+    const landingEl = document.getElementById("landing");
+
+    const onLanding = !!landingEl && landingEl.style.display !== "none";
+
+    const links = [...before, ...next];
+
+    // One row: poster, title and year, then why — the
+    // hand-written note if there is one (with the shared
+    // characters under it), otherwise the automatic reason.
+    const row = (l, i) => `
+        <button type="button" class="story-item${isWatched(l.node.id) ? " seen" : ""}" data-i="${i}">
+            <div class="story-poster">${thumb(l.node)}</div>
+            <div class="story-text">
+                <div class="story-title">
+                    ${escapeHtml(l.node.title)}
+                    <span class="story-year">${escapeHtml((l.node.release || "").slice(0, 4))}</span>
+                    ${l.essential ? `<span class="story-essential">Essential</span>` : ""}
+                </div>
+                <div class="story-why">${escapeHtml(l.note || l.reason)}</div>
+                ${l.note && l.chars.length ? `<div class="story-chars">${escapeHtml(l.reason)}</div>` : ""}
+            </div>
+        </button>
+    `;
+
+    const group = (label, way, list, offset) => list.length ? `
+        <div class="story-group ${way}">
+            <div class="story-group-label">${label}</div>
+            ${list.map((l, i) => row(l, offset + i)).join("")}
+        </div>
+    ` : "";
+
+    storyEl.innerHTML = `
+        <div class="watch-head">
+            <div>
+                <div class="watch-label">Story connections</div>
+                <div class="watch-note">Where its characters were last seen, and where they go next</div>
+            </div>
+            ${onLanding ? "" : `<button type="button" class="watch-show">Show on map</button>`}
+        </div>
+        ${group("&larr; Before", "before", before, 0)}
+        ${group("Next &rarr;", "next", next, before.length)}
+    `;
+
+    storyEl.querySelectorAll(".story-item").forEach(item => {
+
+        item.addEventListener("click", () => showMovieDetails(links[+item.dataset.i].node));
+
+    });
+
+    const showBtn = storyEl.querySelector(".watch-show");
+
+    if(showBtn) showBtn.addEventListener("click", () => {
+
+        hideMovieDetails();
+
+        startStoryFocus(node);
+
+    });
+
+}
+
+// (The hand-written notes arrive just after the page loads.)
+notesReady.then(() => { if(openNode) renderStory(openNode); });
 
 // Where the card flipped out from (an element, or a
 // function giving a rectangle), so it can flip back there.
@@ -1116,6 +1217,8 @@ export async function showMovieDetails(node, opts = {}) {
         "No synopsis yet.";
 
     renderWatchBefore(node);
+
+    renderStory(node);
 
     bodyEl.scrollTop = 0;
 

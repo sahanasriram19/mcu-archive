@@ -172,6 +172,19 @@ export function startWatchFocus(node){
 
     const { nodes: list } = watchListFor(node);
 
+    focusOnMap(node, list, count =>
+        `<b>${count}</b> title${count === 1 ? "" : "s"} to watch before <b>${escapeHtml(node.title)}</b>`);
+
+}
+
+// Lights up `list` (and `node`, the goal) on the map, dims
+// the rest, frames them and shows the banner — shared by
+// "Watch before this" above and Story connections
+// (js/storyArcs.js). `bannerHtml(count)` writes the banner
+// for however many titles light up here; `extra` is added
+// to graph.focus (Story connections' arcs).
+export function focusOnMap(node, list, bannerHtml, extra = {}){
+
     // Only titles in this title's own world can light up on
     // its map; the rest (e.g. the X-Men films for Doomsday)
     // are counted in the banner instead.
@@ -200,12 +213,14 @@ export function startWatchFocus(node){
         // The title itself stays lit too, marked as the goal.
         ids: new Set([...nodes.map(n => n.id), node.id]),
         targetId: node.id,
-        label: node.title
+        label: node.title,
+
+        ...extra
 
     };
 
     bannerText.innerHTML =
-        `<b>${nodes.length}</b> title${nodes.length === 1 ? "" : "s"} to watch before <b>${escapeHtml(node.title)}</b>` +
+        bannerHtml(nodes.length) +
         (elsewhere ? ` <span class="watch-banner-more">+ ${elsewhere} from other worlds</span>` : "");
 
     banner.classList.add("show");

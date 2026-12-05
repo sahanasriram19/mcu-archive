@@ -1,0 +1,69 @@
+{
+  "about": "Hand-written story connections (js/storyLinks.js). Each link: from = watch this first, to = watch this after. note = why it matters (shown on both titles' cards). essential = true marks a must-see connection. A link here also adds a connection the characters alone don't show. exclude = true removes a wrong automatic link. 'separate' lists groups of titles that are different continuities: no automatic links between groups. 'unsure' = true is just a flag for you to double-check (titles after mid-2026); the site ignores it.",
+
+  "separate": [
+    [["spiderman2002", "spiderman2", "spiderman3"], ["amazingspiderman", "amazingspiderman2"]],
+    [["fantasticfour2005", "fantasticfour2007"], ["fantasticfour2015"], ["fantasticfour", "avengersdoomsday", "secretwars"]]
+  ],
+
+  "links": [
+    { "from": "cap1", "to": "avengers1", "essential": true, "note": "Steve wakes up 70 years later, and the Tesseract he lost is the prize Loki comes for" },
+    { "from": "ironman", "to": "avengers1", "note": "Nick Fury's post-credits visit starts the Avengers Initiative" },
+    { "from": "thor1", "to": "avengers1", "essential": true, "note": "Loki falls from the Bifrost and returns to invade Earth" },
+    { "from": "captainmarvel1", "to": "infinitywar", "note": "The pager Fury sends as he turns to dust is calling Carol" },
+
+    { "from": "avengers1", "to": "ironman3", "note": "Tony's panic attacks come from the Battle of New York" },
+    { "from": "avengers1", "to": "aos", "essential": true, "note": "Agent Coulson, killed by Loki, is somehow back" },
+    { "from": "cap1", "to": "agentcarter", "essential": true, "note": "Peggy Carter's life after losing Steve" },
+    { "from": "cap2", "to": "avengers2", "note": "Hydra's fall leads the team to Strucker and Loki's sceptre" },
+    { "from": "cap2", "to": "cacw", "essential": true, "note": "Bucky, the Winter Soldier, is at the heart of Civil War" },
+    { "from": "avengers2", "to": "cacw", "essential": true, "note": "Sokovia's destruction leads to the Sokovia Accords that split the team" },
+    { "from": "cacw", "to": "blackpanther1", "essential": true, "note": "T'Challa comes home to be crowned after his father's death" },
+    { "from": "cacw", "to": "spiderman1", "note": "Peter's first job for Tony, and the suit he wants to keep" },
+
+    { "from": "gotg1", "to": "infinitywar", "essential": true, "note": "Thanos, Gamora and the Infinity Stones are set up here" },
+    { "from": "gotg2", "to": "infinitywar", "note": "The Guardians as they are when they find Thor" },
+    { "from": "thor3", "to": "infinitywar", "essential": true, "note": "Infinity War opens on the Asgardian ship from Ragnarok's last scene" },
+    { "from": "infinitywar", "to": "endgame", "essential": true, "note": "Picks up straight after the Snap" },
+    { "from": "antmanwasp", "to": "endgame", "essential": true, "note": "Scott, trapped in the Quantum Realm, gives them the way to travel in time" },
+
+    { "from": "endgame", "to": "wandavision", "essential": true, "note": "Wanda grieving Vision after Endgame" },
+    { "from": "endgame", "to": "loki1", "essential": true, "note": "This Loki is the one who escapes with the Tesseract during the time heist" },
+    { "from": "endgame", "to": "falconwintersoldier", "essential": true, "note": "Steve hands Sam the shield" },
+    { "from": "endgame", "to": "spidermanffh", "note": "The world after the Blip, and Peter mourning Tony" },
+    { "from": "endgame", "to": "hawkeye", "note": "Clint's first Christmas after losing Natasha" },
+    { "from": "endgame", "to": "shehulk", "note": "The Hulk who trains Jen is the 'Smart Hulk' from Endgame" },
+    { "from": "blackwidow", "to": "hawkeye", "essential": true, "note": "The post-credits scene sends Yelena after Clint" },
+
+    { "from": "wandavision", "to": "drstrange2", "essential": true, "note": "Wanda's turn as the Scarlet Witch picks up from WandaVision's finale" },
+    { "from": "wandavision", "to": "themarvels", "essential": true, "note": "Monica Rambeau's powers come from crossing Wanda's Hex" },
+    { "from": "loki1", "to": "drstrange2", "note": "The multiverse broken open at the end of Loki" },
+    { "from": "loki1", "to": "deadpoolwolverine", "note": "The TVA, from Loki, is what pulls Deadpool in" },
+    { "from": "spidermanffh", "to": "spidermannwh", "essential": true, "note": "Mysterio reveals Peter's identity to the world" },
+    { "from": "spidermannwh", "to": "spidermanbnd", "essential": true, "unsure": true, "note": "Peter starts over after the whole world forgets who he is" },
+    { "from": "msmarvel", "to": "themarvels", "essential": true, "note": "The post-credits scene swaps Kamala with Carol" },
+    { "from": "blackpanther1", "to": "blackpanther2", "essential": true, "note": "Wakanda after T'Challa" },
+    { "from": "blackpanther2", "to": "ironheart", "essential": true, "note": "Riri Williams first appears in Wakanda Forever" },
+    { "from": "hawkeye", "to": "echo", "essential": true, "note": "Maya Lopez first appears in Hawkeye, working for Kingpin" },
+    { "from": "echo", "to": "daredevilbornagain1", "note": "Kingpin heads home to New York" },
+    { "from": "defenders1", "to": "daredevilbornagain1", "essential": true, "note": "Matt Murdock returns, in the MCU proper" },
+    { "from": "punisher1", "to": "daredevilbornagain1", "note": "Frank Castle returns" },
+    { "from": "falconwintersoldier", "to": "cap4", "essential": true, "note": "Sam's first film as Captain America" },
+    { "from": "falconwintersoldier", "to": "thunderbolts", "note": "Valentina, John Walker and Bucky all come from here" },
+    { "from": "blackwidow", "to": "thunderbolts", "essential": true, "note": "Yelena, Red Guardian and Taskmaster first meet here" },
+    { "from": "wandavision", "to": "agathaallalong", "essential": true, "note": "Agatha, stuck as a suburban mum since WandaVision's finale" },
+    { "from": "wandavision", "to": "visionquest", "essential": true, "unsure": true, "note": "The white Vision who flew off at the end of WandaVision" },
+
+    { "from": "fantasticfour", "to": "avengersdoomsday", "essential": true, "note": "First Steps' mid-credits scene introduces Doctor Doom" },
+    { "from": "thunderbolts", "to": "avengersdoomsday", "essential": true, "note": "The 'New Avengers', and the Fantastic Four's ship arriving, in the post-credits scene" },
+    { "from": "loki1", "to": "avengersdoomsday", "unsure": true, "note": "Loki is back" },
+    { "from": "deadpoolwolverine", "to": "avengersdoomsday", "unsure": true, "note": "The Fox X-Men cross over into the MCU" },
+    { "from": "avengersdoomsday", "to": "secretwars", "essential": true, "unsure": true, "note": "The second half of the story" },
+
+    { "from": "firstclass", "to": "dofp", "essential": true, "note": "Young Charles, Erik and Raven, ten years on" },
+    { "from": "xmen3", "to": "dofp", "essential": true, "note": "Days of Future Past brings both casts together and rewrites the timeline after The Last Stand" },
+    { "from": "logan", "to": "deadpoolwolverine", "essential": true, "note": "Logan's death is why Deadpool has to find another Wolverine" },
+    { "from": "xmen1992", "to": "xmen97", "essential": true, "note": "X-Men '97 picks up where the 1992 cartoon left off" },
+    { "from": "venom2", "to": "spidermannwh", "note": "Eddie Brock's brief trip into the MCU (post-credits)" }
+  ]
+}

@@ -21,6 +21,7 @@ import { renderArchive } from "./archive.js";
 import { renderConnections } from "./connections.js";
 import { renderBranchNodes } from "./branchNodes.js";
 import { renderNodes } from "./nodes.js";
+import { renderStoryArcs, storyArcsActive } from "./storyArcs.js";
 import { renderHub } from "./hub.js";
 import { renderGround } from "./ground.js";
 import { REST_PITCH } from "./depth.js";
@@ -157,6 +158,8 @@ function mapNeedsDrawing(camera){
         postersSettling() ||
         // A hovered poster leans towards the mouse.
         graph.hoverPoster !== null ||
+        // Light flowing along Story connections' arcs.
+        storyArcsActive() ||
         performance.now() - lastMapDraw > SAFETY_REDRAW_MS;
 
 }
@@ -258,6 +261,10 @@ function paintMap(c, camera){
     c.save();
 
     c.translate(posterShift.x, posterShift.y);
+
+    // Story connections' arcs (js/storyArcs.js), behind the
+    // posters they join.
+    renderStoryArcs(c, camera);
 
     renderNodes(c, camera, graph.nodes);
 
