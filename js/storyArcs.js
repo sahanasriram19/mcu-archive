@@ -12,8 +12,11 @@
 //
 // Light flows along each arc in story order, and each has
 // a small caption: the characters that link them, and how
-// they connect (the same description as on the card). The
-// banner's Clear (or Esc) puts the map back.
+// they connect (the same description as on the card). A
+// caption that's cut short (ending in …) opens on a click
+// to show the whole description; clicking it again, or
+// anywhere else, closes it (js/input.js). The banner's
+// Clear (or Esc) puts the map back.
 //
 // The arcs are drawn after the branch lines and before the
 // posters (js/universe.js), so they run behind the posters;
@@ -110,8 +113,11 @@ const TEXT_FONT = "500 12px Inter, system-ui, sans-serif";
 const LINE_H = 15;
 
 // Words into at most `max` lines of `width` px (the last one
-// ending in … if it's cut short).
+// ending in … if it's cut short). Sets wrap.cut to say
+// whether it was.
 function wrap(ctx, text, width, max){
+
+    wrap.cut = false;
 
     const words = text.split(/\s+/).filter(Boolean);
 
@@ -144,6 +150,8 @@ function wrap(ctx, text, width, max){
 
             lines[max - 1] = last + "…";
 
+            wrap.cut = true;
+
             return lines;
 
         }
@@ -171,11 +179,15 @@ function overlaps(r, list){
 
 // The caption's size: full (who + description) or compact
 // (who only).
-function measure(ctx, who, text, compact){
+function measure(ctx, who, text, compact, maxLines = 2){
 
     ctx.font = TEXT_FONT;
 
-    const lines = !compact && text ? wrap(ctx, text, CAPTION_MAX_W, 2) : [];
+    const lines = !compact && text ? wrap(ctx, text, CAPTION_MAX_W, maxLines) : [];
+
+    // Is part of the description hidden (cut short, or not
+    // shown at all)?
+    const cut = !!text && (compact || wrap.cut);
 
     let textW = 0;
 
@@ -187,6 +199,7 @@ function measure(ctx, who, text, compact){
 
     return {
         lines,
+        cut,
         w: textW + CAPTION_PAD_X * 2,
         h: CAPTION_PAD_Y * 2 + (who ? 13 : 0) + lines.length * LINE_H - (lines.length ? 0 : 2)
     };
@@ -226,22 +239,25 @@ function findSpot(pointAt, w, h, placed){
 
 }
 
-function drawCaption(ctx, { label, rgb, pointAt }, placed){
+function drawCaption(ctx, { id, label, rgb, pointAt }, placed){
 
     // Header: who links them; "★ ESSENTIAL" alone for a
     // hand-written link with no shared character.
     const names = (label.who || "").toUpperCase();
 
-    const who = label.essential ? (names ? "★ " + names : "★ ESSENTIAL") : names;
+    let who = label.essential ? (names ? "★ " + names : "★ ESSENTIAL") : names;
 
     let size = measure(ctx, who, label.text, false);
 
     let box = findSpot(pointAt, size.w, size.h, placed);
 
-    // No room for the whole caption: just the names.
+    // No room for the whole caption: just the names (and …,
+    // to say there's more on a click).
     if(!box && who){
 
-        size = measure(ctx, who, "", true);
+        who += "  …";
+
+        size = measure(ctx, who, label.text, true);
 
         box = findSpot(pointAt, size.w, size.h, placed);
 
@@ -257,12 +273,28 @@ function drawCaption(ctx, { label, rgb, pointAt }, placed){
 
     if(!box) return;
 
-    const lines = size.lines;
-
     placed.push(box);
 
+    // Remember where it is, for clicks (captionAt).
+    hits.push({ id, box: toScreen(ctx, box), cut: size.cut });
+
+    // Opened: drawn last, over everything (drawOpen).
+    if(id === openId){
+
+        openJob = { who: who.replace(/\s+…$/, ""), text: label.text, rgb, box };
+
+        return;
+
+    }
+
+    paintCaption(ctx, who, size.lines, rgb, box, size.cut);
+
+}
+
+// The caption card itself.
+function paintCaption(ctx, who, lines, rgb, box, cut){
     ctx.fillStyle = "rgba(10, 14, 22, .88)";
-    ctx.strokeStyle = `rgba(${rgb}, .55)`;
+    ctx.strokeStyle = `rgba(${rgb}, ${cut ? .8 : .55})`;
     ctx.lineWidth = 1;
 
     ctx.beginPath();
@@ -416,7 +448,7 @@ export function renderStoryArcs(ctx, camera){
             y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * cy + t * t * b.y
         });
 
-        if(label && (label.who || label.text)) labelJobs.push({ label, rgb, pointAt });
+        if(label && (label.who || label.text)) labelJobs.push({ id: node.id, label, rgb, pointAt });
 
     });
 
@@ -445,7 +477,136 @@ export function renderStoryArcs(ctx, camera){
 // frame).
 let captionQueue = null;
 
+//--------------------------------------------------
+// Opening a caption (clicks come from js/input.js)
+//--------------------------------------------------
+
+// Which caption is open (the connected title's id), and
+// for which focus — a new one, or Clear, closes it.
+let openId = null;
+let openFor = null;
+
+// This frame's captions, in screen px, for clicks.
+let hits = [];
+
+// The open caption, drawn last (renderStoryCaptions).
+let openJob = null;
+
+// A box on the canvas → where it is on the screen (the
+// canvas may be scaled for the screen's pixel density, and
+// is shifted with the mouse sway).
+function toScreen(ctx, b){
+
+    const m = ctx.getTransform();
+
+    const rect = ctx.canvas.getBoundingClientRect();
+
+    const k = rect.width ? ctx.canvas.width / rect.width : 1;
+
+    return {
+        x: (m.a * b.x + m.c * b.y + m.e) / k + rect.left,
+        y: (m.b * b.x + m.d * b.y + m.f) / k + rect.top,
+        w: (m.a * b.w) / k,
+        h: (m.d * b.h) / k
+    };
+
+}
+
+// The caption under a screen point, if any:
+// { id, cut, open }. `cut`: part of it is hidden, so a
+// click opens it.
+export function captionAt(x, y){
+
+    if(!storyArcsActive()) return null;
+
+    // The open one is on top.
+    for(let i = hits.length - 1; i >= 0; i--){
+
+        const h = hits[i];
+
+        const b = h.open || h.box;
+
+        if(x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h){
+
+            return { id: h.id, cut: h.cut, open: h.id === openId };
+
+        }
+
+    }
+
+    return null;
+
+}
+
+// Open a caption, or close it if it's the open one.
+export function toggleCaption(id){
+
+    openId = openId === id ? null : id;
+
+    openFor = graph.focus;
+
+}
+
+// Close whichever caption is open.
+export function closeCaption(){
+
+    openId = null;
+
+}
+
+export function captionOpen(){
+
+    return openId !== null;
+
+}
+
+// The open caption: the whole description, as many lines
+// as it takes, at the same spot (moved up or left if it
+// would run off the screen), over everything else.
+function drawOpen(ctx){
+
+    if(!openJob) return;
+
+    const { who, text, rgb, box } = openJob;
+
+    openJob = null;
+
+    const size = measure(ctx, who, text, false, 12);
+
+    const b = { x: box.x, y: box.y, w: Math.max(size.w, box.w), h: size.h };
+
+    // Keep it on screen.
+    const tl = toScreen(ctx, { x: 0, y: 0, w: 0, h: 0 });
+
+    const maxX = window.innerWidth - 8 - tl.x, maxY = window.innerHeight - 8 - tl.y;
+
+    if(b.x + b.w > maxX) b.x = maxX - b.w;
+    if(b.y + b.h > maxY) b.y = maxY - b.h;
+
+    ctx.save();
+
+    ctx.shadowColor = "rgba(0, 0, 0, .55)";
+    ctx.shadowBlur = 18;
+
+    paintCaption(ctx, who, size.lines, rgb, b, false);
+
+    ctx.restore();
+
+    // Clicks on it close it.
+    const hit = hits.find(h => h.id === openId);
+
+    if(hit) hit.open = toScreen(ctx, b);
+
+}
+
 export function renderStoryCaptions(ctx){
+
+    hits = [];
+
+    openJob = null;
+
+    // A new focus (or none): nothing open.
+    if(openFor !== graph.focus) openId = null;
 
     if(!captionQueue || !storyArcsActive()){
 
@@ -479,6 +640,8 @@ export function renderStoryCaptions(ctx){
     const placed = [...posters, ...ui];
 
     jobs.forEach(job => drawCaption(ctx, job, placed));
+
+    drawOpen(ctx);
 
     ctx.restore();
 

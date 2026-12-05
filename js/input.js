@@ -7,6 +7,7 @@ import { nodeScreenRect } from "./nodes.js";
 import { edgeAtScreenPoint } from "./connections.js";
 import { swayOffset } from "./sway.js";
 import { project, projectNode, MAX_PITCH, REST_PITCH, MAX_SPIN } from "./depth.js";
+import { captionAt, toggleCaption, closeCaption, captionOpen } from "./storyArcs.js";
 
 const viewport = document.getElementById("viewport");
 
@@ -479,6 +480,22 @@ function updateCursor(e){
         getCurrentView()
     );
 
+    // A story caption that's cut short (or open) can be
+    // clicked (js/storyArcs.js).
+    const caption = captionAt(clientX, clientY);
+
+    if(caption && (caption.cut || caption.open)){
+
+        viewport.style.cursor = "pointer";
+
+        clearHover();
+
+        graph.hoverPoster = null;
+
+        return;
+
+    }
+
     const target = (node && !node.isBranch) ? null : mindmapTargetAt(clientX, clientY);
 
     updateHover(e, node, target);
@@ -553,6 +570,28 @@ function endGesture(e){
         !wasTilt &&
         !isUiTarget(e.target)
     ){
+
+        // A story caption: a click opens the whole
+        // description, or closes it (js/storyArcs.js).
+        const caption = captionAt(tapX, tapY);
+
+        if(caption && (caption.cut || caption.open)){
+
+            toggleCaption(caption.id);
+
+            return;
+
+        }
+
+        // Anywhere else closes an open one (and does
+        // nothing more).
+        if(captionOpen()){
+
+            closeCaption();
+
+            return;
+
+        }
 
         const node = getNodeAtScreenPoint(
             tapX,
