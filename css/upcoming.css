@@ -749,3 +749,74 @@
     }
 
 }
+/*--------------------------------------------------
+  Computers: the countdown cards sit small in the
+  bottom-right corner, out of the way of the maps.
+  (The #countdown prefixes outrank css/comic.css and
+  css/tilt.css, which load later.)
+--------------------------------------------------*/
+
+@media (min-width: 769px) and (min-height: 501px) {
+
+    #countdown {
+        top: auto;
+        bottom: max(24px, env(safe-area-inset-bottom));
+        width: 196px;
+        gap: 8px;
+        transform: translateY(6px);
+    }
+
+    #countdown.ready {
+        transform: none;
+    }
+
+    #countdown .countdown-card {
+        padding: 10px 12px 9px;
+    }
+
+    #countdown .countdown-kicker {
+        font-size: 10.5px;
+    }
+
+    #countdown .countdown-title {
+        font-size: 19px;
+        max-width: 172px;
+    }
+
+    #countdown:not(:hover):not(:focus-within) .countdown-card:nth-child(n+2) {
+        padding-top: 7px;
+        padding-bottom: 7px;
+    }
+
+    #countdown:not(:hover):not(:focus-within) .countdown-card:nth-child(n+2) .countdown-title {
+        font-size: 15px;
+    }
+
+    #countdown .countdown-meta {
+        font-size: 10.5px;
+    }
+
+    #countdown .countdown-clock {
+        gap: 7px;
+        margin-top: 7px;
+    }
+
+    #countdown .countdown-clock > span {
+        min-width: 0;
+    }
+
+    #countdown .countdown-clock b {
+        font-size: 16px;
+    }
+
+    #countdown .countdown-clock .digit {
+        min-width: 12px;
+        padding: 2px 1px 1px;
+    }
+
+    #countdown .countdown-clock i {
+        font-size: 9.5px;
+        margin-top: 3px;
+    }
+
+}
