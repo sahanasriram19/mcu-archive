@@ -26,6 +26,9 @@
 //     And "separate" lists groups of titles that are
 //     different continuities (the Fox Fantastic Four films
 //     and the MCU's): no automatic links between groups.
+//     "noAuto" lists titles (shorts, one-shots) that only
+//     connect through notes, so they don't break up the
+//     main chains.
 //     Each one is written once, earlier title first, and
 //     shows on both titles' cards. Edit that file freely:
 //     it's just ids.
@@ -47,9 +50,12 @@ const NO_AUTO_SAGAS = new Set(["marvel-animation", "marvel-unscripted"]);
 
 const NO_AUTO_IDS = new Set(["xmen97", "whatif1", "marvelzombies", "eyesofwakanda"]);
 
+// (Plus the notes file's own "noAuto" list.)
+let noAutoIds = new Set();
+
 function noAuto(n){
 
-    return NO_AUTO_SAGAS.has(n.saga) || NO_AUTO_IDS.has(n.id);
+    return NO_AUTO_SAGAS.has(n.saga) || NO_AUTO_IDS.has(n.id) || noAutoIds.has(n.id);
 
 }
 
@@ -78,6 +84,8 @@ export const notesReady = fetch("data/storyNotes.json")
         notes = list.filter(l => l && l.from && l.to && l.from !== l.to);
 
         excluded = new Set(notes.filter(l => l.exclude).map(l => pairKey(l.from, l.to)));
+
+        noAutoIds = new Set(Array.isArray(data && data.noAuto) ? data.noAuto : []);
 
         // "separate": [ [groupA ids], [groupB ids], … ] —
         // every pair across two groups is excluded.
@@ -151,7 +159,7 @@ function autoReason(chars, way){
 
     return way === "before"
         ? `Where we last saw ${who}`
-        : `${who}${chars.length === 1 ? "'s" : "'"} story continues`;
+        : `Where the story continues for ${who}`;
 
 }
 
@@ -161,7 +169,11 @@ function autoReason(chars, way){
 //   { before: [link…], next: [link…] }
 //
 //   link = { node, chars: [names], reason, note,
-//            essential }
+//            essential, withWho }
+//
+//   reason: the automatic description (for a link with no
+//   note); withWho: just who connects them ("With Wanda
+//   Maximoff"), shown under a note.
 //
 // Each list in story order (before: earliest first; next:
 // soonest first).
@@ -265,7 +277,13 @@ export function storyLinksFor(node){
 
         const links = [...map.values()];
 
-        links.forEach(l => { l.reason = autoReason(l.chars, way); });
+        links.forEach(l => {
+
+            l.reason = autoReason(l.chars, way);
+
+            l.withWho = l.chars.length ? `With ${nameList(l.chars)}` : "";
+
+        });
 
         const distance = l => Math.abs(storyOrder(l.node) - t);
 

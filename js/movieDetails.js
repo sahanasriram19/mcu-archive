@@ -347,7 +347,7 @@ function renderStory(node){
                     ${l.essential ? `<span class="story-essential">Essential</span>` : ""}
                 </div>
                 <div class="story-why">${escapeHtml(l.note || l.reason)}</div>
-                ${l.note && l.chars.length ? `<div class="story-chars">${escapeHtml(l.reason)}</div>` : ""}
+                ${l.note && l.withWho ? `<div class="story-chars">${escapeHtml(l.withWho)}</div>` : ""}
             </div>
         </button>
     `;
