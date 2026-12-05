@@ -798,6 +798,17 @@ const PHASE_RING_SLOT = 740;
 const PHASE_GAP_X = 1150;
 const PHASE_GAP_Y = 1100;
 
+// Worlds whose phases get more air than that (the gaps
+// above × this): the Avengers and Animated worlds, with
+// the most phases, read as crowded otherwise.
+const PHASE_SPREAD = { mcu: 1.6, animated: 1.6 };
+
+function phaseGap(gap) {
+
+    return gap * (PHASE_SPREAD[getWorld()] || 1);
+
+}
+
 // Rings are laid out a little taller than wide: tipped back
 // (js/depth.js REST_PITCH, cos ≈ 0.70, and a bit more for
 // the row further away) they're squashed top
@@ -867,7 +878,7 @@ export function layoutPhases(nodes) {
 
             const b = phaseBranch(phase, groups, portrait ? 0 : at, portrait ? at : 0, R);
 
-            at += half + (portrait ? PHASE_GAP_Y : PHASE_GAP_X);
+            at += half + phaseGap(portrait ? PHASE_GAP_Y : PHASE_GAP_X);
 
             return b;
 
@@ -908,7 +919,7 @@ function phaseGrid(phaseKeys, groups, radii, rowSizes) {
 
         for (let c = 0; c < count; c++) ids.push(i++);
 
-        const width = ids.reduce((sum, j) => sum + radii[j] * 2, 0) + (count - 1) * PHASE_GAP_X;
+        const width = ids.reduce((sum, j) => sum + radii[j] * 2, 0) + (count - 1) * phaseGap(PHASE_GAP_X);
 
         const half = Math.max(...ids.map(j => radii[j])) * phaseRingRound();
 
@@ -916,7 +927,7 @@ function phaseGrid(phaseKeys, groups, radii, rowSizes) {
 
     });
 
-    const height = rows.reduce((sum, r) => sum + r.half * 2, 0) + (rows.length - 1) * PHASE_GAP_Y;
+    const height = rows.reduce((sum, r) => sum + r.half * 2, 0) + (rows.length - 1) * phaseGap(PHASE_GAP_Y);
 
     const branches = [];
 
@@ -934,11 +945,11 @@ function phaseGrid(phaseKeys, groups, radii, rowSizes) {
 
             branches.push(phaseBranch(phaseKeys[j], groups, x, y, radii[j]));
 
-            x += radii[j] + PHASE_GAP_X;
+            x += radii[j] + phaseGap(PHASE_GAP_X);
 
         });
 
-        y += row.half + PHASE_GAP_Y;
+        y += row.half + phaseGap(PHASE_GAP_Y);
 
     });
 
