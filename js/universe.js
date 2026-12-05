@@ -21,7 +21,7 @@ import { renderArchive } from "./archive.js";
 import { renderConnections } from "./connections.js";
 import { renderBranchNodes } from "./branchNodes.js";
 import { renderNodes } from "./nodes.js";
-import { renderStoryArcs, storyArcsActive } from "./storyArcs.js";
+import { renderStoryArcs, renderStoryCaptions, storyArcsActive } from "./storyArcs.js";
 import { renderHub } from "./hub.js";
 import { renderGround } from "./ground.js";
 import { REST_PITCH } from "./depth.js";
@@ -267,6 +267,9 @@ function paintMap(c, camera){
     renderStoryArcs(c, camera);
 
     renderNodes(c, camera, graph.nodes);
+
+    // …and their captions, over the posters.
+    renderStoryCaptions(c);
 
     c.restore();
 
