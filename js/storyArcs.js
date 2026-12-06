@@ -29,8 +29,9 @@
 // every link this way at once (renderWeb below): each arc
 // fades from blue at the earlier title to gold at the later
 // one, and captions show wherever there's room for them —
-// more as you zoom in. Clicking a poster lights its arcs
-// (blue in, gold out, as above) and puts its captions first.
+// more as you zoom in. Clicking a poster focuses on it
+// (layout.js FOCUS MODE): its arcs lit (blue in, gold out,
+// as above), each with its whole description.
 //==================================================
 
 import { graph } from "./graph.js";
@@ -40,6 +41,7 @@ import { focusOnMap } from "./upcoming.js";
 import { escapeHtml } from "./escape.js";
 import { posterSizeFor } from "./posterSize.js";
 import { getCurrentView } from "./viewManager.js";
+import { webFocusId } from "./layout.js";
 
 const BEFORE_RGB = "120, 190, 255";   // arcs coming in
 const NEXT_RGB = "255, 196, 90";      // arcs going out
@@ -90,42 +92,6 @@ export function startStoryFocus(node){
         });
 
 }
-
-//--------------------------------------------------
-// Picking a poster on the web (a click, js/input.js): its
-// arcs light up — blue in, gold out — and the rest step
-// back, until you click empty space (or press Esc). A new
-// layout (another view or world) drops the pick.
-//--------------------------------------------------
-
-let picked = null;       // index into graph.nodes
-let pickedFor = null;    // the edges it was picked on
-
-export function pickStory(index){
-
-    picked = index;
-
-    pickedFor = graph.edges;
-
-}
-
-export function pickedStory(){
-
-    return pickedFor === graph.edges ? picked : null;
-
-}
-
-window.addEventListener("keydown", e => {
-
-    if(e.key !== "Escape" || picked === null || graph.focus) return;
-
-    const card = document.getElementById("movie-details-overlay");
-
-    if(card && card.classList.contains("open")) return;
-
-    picked = null;
-
-});
 
 // The Story Connections view, with no "Show on map" focus
 // over it.
@@ -262,7 +228,7 @@ const SPOTS = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
 // The first clear spot for a w × h box: on the arc, then
 // just above or below it, then a little further out or to
 // either side, from the middle of the arc outwards.
-function findSpot(pointAt, w, h, placed, onArc = false){
+function findSpot(pointAt, w, h, placed, onArc = false, spots = null){
 
     const up = h / 2 + 14, side = w / 2 + 18;
 
@@ -276,7 +242,7 @@ function findSpot(pointAt, w, h, placed, onArc = false){
 
     for(const [sx, sy] of shifts){
 
-        for(const t of SPOTS){
+        for(const t of spots || SPOTS){
 
             const p = pointAt(t);
 
@@ -292,7 +258,7 @@ function findSpot(pointAt, w, h, placed, onArc = false){
 
 }
 
-function drawCaption(ctx, { id, label, rgb, pointAt, optional, full }, placed){
+function drawCaption(ctx, { id, label, rgb, pointAt, optional, full, lines = 2, spots = null }, placed){
 
     // Header: who links them; "★ ESSENTIAL" alone for a
     // hand-written link with no shared character.
@@ -300,9 +266,9 @@ function drawCaption(ctx, { id, label, rgb, pointAt, optional, full }, placed){
 
     let who = label.essential ? (names ? "★ " + names : "★ ESSENTIAL") : names;
 
-    let size = measure(ctx, who, label.text, false);
+    let size = measure(ctx, who, label.text, false, lines);
 
-    let box = findSpot(pointAt, size.w, size.h, placed, optional);
+    let box = findSpot(pointAt, size.w, size.h, placed, optional, spots);
 
     // No room for the whole caption: just the names (and …,
     // to say there's more on a click).
@@ -312,7 +278,7 @@ function drawCaption(ctx, { id, label, rgb, pointAt, optional, full }, placed){
 
         size = measure(ctx, who, label.text, true);
 
-        box = findSpot(pointAt, size.w, size.h, placed, optional);
+        box = findSpot(pointAt, size.w, size.h, placed, optional, spots);
 
         // (On the web, a caption with no room just waits for
         // you to zoom in.)
@@ -586,6 +552,12 @@ function labelsForEdges(){
 // ones of a hovered poster (the others step back).
 const WEB_ALPHA = 0.7;
 
+// Where captions go along a line in focus mode (share of
+// the way from the earlier title): near the title round
+// the edge.
+const FOCUS_SPOTS_IN = [0.3, 0.24, 0.36, 0.18, 0.42];
+const FOCUS_SPOTS_OUT = [0.7, 0.76, 0.64, 0.82, 0.58];
+
 // How far in from the opening view (×) before every
 // line's caption shows.
 const WEB_CAPTION_ZOOM = 1.8;
@@ -595,11 +567,14 @@ function renderWeb(ctx, camera){
 
     const now = performance.now();
 
-    // The poster you've picked (a click, js/input.js): only
-    // its arcs are lit.
-    if(pickedFor !== graph.edges) picked = null;
+    // Focus mode (a click, js/input.js, laid out in
+    // layout.js): the title in the middle, whose arcs are
+    // lit — blue in, gold out.
+    const focusId = webFocusId();
 
-    const hover = picked;
+    const centre = focusId ? graph.nodes.findIndex(n => n.id === focusId && !n.isBranch && Math.abs(n.targetX) < 50000) : -1;
+
+    const hover = centre >= 0 ? centre : null;
 
     const hovering = hover !== null && hover !== undefined;
 
@@ -750,7 +725,7 @@ function renderWeb(ctx, camera){
 
     ctx.restore();
 
-    // Captions: the picked poster's first, then the
+    // Captions: the focused poster's first, then the
     // essential links, then the rest from the middle of the
     // screen outwards — each only where it fits.
     const view = getCurrentView();
@@ -759,13 +734,13 @@ function renderWeb(ctx, camera){
 
     const rank = arc => (arc.role === "in" || arc.role === "out" ? 0 : arc.role === "dim" ? 2e6 : 1e6) - (arc.edge.essential ? 5e5 : 0) + mid(arc);
 
-    // Fully zoomed out, only a picked poster's captions:
+    // Fully zoomed out, only the focused poster's captions:
     // the rest show once you zoom in on an area.
     const zoomedIn = camera.zoom >= (camera.openZoom || 0) * WEB_CAPTION_ZOOM;
 
     const jobs = arcs
         .filter(arc => labels[arc.i] && (labels[arc.i].who || labels[arc.i].text))
-        // With a poster picked, only its own captions.
+        // In focus mode, all of them (they're all its own).
         .filter(arc => hovering ? arc.role === "in" || arc.role === "out" : zoomedIn)
         .sort((p, q) => rank(p) - rank(q))
         .map(arc => {
@@ -780,10 +755,16 @@ function renderWeb(ctx, camera){
                 rgb,
                 optional: true,
                 // Just the names (no room for the description):
-                // only for a picked poster's links, so the
+                // only for the focused poster's links, so the
                 // zoomed-out web isn't covered in name tags.
                 full: arc.role !== "in" && arc.role !== "out",
-                pointAt
+                pointAt,
+                // In focus mode: the whole description (a few
+                // lines), out near the title round the edge,
+                // where the lines are furthest apart.
+                lines: hovering ? 4 : 2,
+                spots: !hovering ? null
+                    : arc.role === "in" ? FOCUS_SPOTS_IN : FOCUS_SPOTS_OUT
             };
 
         });

@@ -1718,6 +1718,128 @@ const RING_STEPS = 40;
 // { from, to, essential, samples: [{x, y}…] }.
 let webPairs = [];
 
+//--------------------------------------------------
+// FOCUS MODE
+//
+// Click a poster on the ring (js/input.js) and the map
+// changes to that title's own story: it moves to the
+// middle, the titles just before it fan out round the left
+// in story order (earliest at the top), the ones after it
+// round the right, and everything else steps away. Each
+// line runs straight out from the middle, so nothing
+// crosses, with its full description on it. Clicking a
+// title round the edge moves the focus to it; empty space
+// or Esc goes back to the ring.
+//--------------------------------------------------
+
+// The title in focus (its id), and the map it's on.
+let webFocus = null;
+let webFocusOn = null;
+
+// Room for each title round its half of the circle, the
+// smallest circle, and how much of each half is used
+// (radians; the rest is left clear at the top and
+// bottom).
+const FOCUS_SLOT = 1150;
+const FOCUS_RADIUS = 2900;
+const FOCUS_SPAN = 2.5;
+
+export function setWebFocus(id) {
+
+    webFocus = id;
+
+    webFocusOn = graph.nodes;
+
+}
+
+// The title in focus, if any (and only on the map it was
+// picked on).
+export function webFocusId() {
+
+    return webFocusOn === graph.nodes ? webFocus : null;
+
+}
+
+// Lays out the focus (see above); false if that title has
+// no links here.
+function layoutFocus(nodes, byId, near) {
+
+    const centre = byId.get(webFocusId());
+
+    if (!centre || !near.has(centre)) return false;
+
+    const mine = webPairs.filter(p => p.from === centre || p.to === centre);
+
+    const before = mine.filter(p => p.to === centre).sort((a, b) => webOrder(a.from) - webOrder(b.from));
+    const next = mine.filter(p => p.from === centre).sort((a, b) => webOrder(a.to) - webOrder(b.to));
+
+    const r = Math.max(FOCUS_RADIUS, Math.max(before.length, next.length) * FOCUS_SLOT / FOCUS_SPAN);
+
+    const shown = new Set([centre]);
+
+    centre.layout = "connections";
+    centre.targetX = 0;
+    centre.targetY = 0;
+
+    // `side`: -1 left, 1 right. Top to bottom in order.
+    const fan = (list, side, other) => {
+
+        list.forEach((p, i) => {
+
+            const n = other(p);
+
+            const k = list.length > 1 ? i / (list.length - 1) : 0.5;
+
+            const a = (k - 0.5) * Math.min(FOCUS_SPAN, list.length * FOCUS_SLOT / r);
+
+            n.layout = "connections";
+            n.targetX = side * Math.cos(a) * r;
+            n.targetY = Math.sin(a) * r;
+
+            shown.add(n);
+
+        });
+
+    };
+
+    fan(before, -1, p => p.from);
+    fan(next, 1, p => p.to);
+
+    nodes.forEach(n => {
+
+        if (n.isBranch || shown.has(n)) return;
+
+        n.targetX = 100000;
+        n.targetY = 100000;
+
+    });
+
+    // Straight lines, earlier title to later.
+    mine.forEach(p => {
+
+        const samples = [];
+
+        for (let q = 0; q <= 12; q++) {
+
+            const t = q / 12;
+
+            samples.push({
+                x: p.from.targetX + (p.to.targetX - p.from.targetX) * t,
+                y: p.from.targetY + (p.to.targetY - p.from.targetY) * t
+            });
+
+        }
+
+        p.samples = samples;
+
+    });
+
+    webPairs = mine;
+
+    return true;
+
+}
+
 // Links as edges for the view (viewManager.js), by index
 // into the map's titles.
 export function connectionEdges() {
@@ -1805,6 +1927,8 @@ export function layoutConnections(nodes) {
         }
 
     });
+
+    if (webFocusId() && layoutFocus(nodes, byId, near)) return;
 
     const titles = [...near.keys()];
 

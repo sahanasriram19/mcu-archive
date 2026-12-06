@@ -60,16 +60,18 @@ const VIEW_EXTRAS = {
 
     connections: {
         mouse: [
-            ["Click a poster", "Show only its connections"],
-            ["Click it again", "Open its details"],
-            ["Click empty space", "Show every connection again (or Esc)"],
+            ["Click a poster", "Focus on its story: what comes before (left) and after (right)"],
+            ["Click a title round the edge", "Move the focus to it"],
+            ["Click the poster in the middle", "Open its details"],
+            ["Click empty space", "Back to every connection (or Esc)"],
             ["Zoom in", "Read how the titles connect"],
             ["Click a caption ending in …", "Read all of it"]
         ],
         touch: [
-            ["Tap a poster", "Show only its connections"],
-            ["Tap it again", "Open its details"],
-            ["Tap empty space", "Show every connection again"],
+            ["Tap a poster", "Focus on its story: what comes before (left) and after (right)"],
+            ["Tap a title round the edge", "Move the focus to it"],
+            ["Tap the poster in the middle", "Open its details"],
+            ["Tap empty space", "Back to every connection"],
             ["Zoom in", "Read how the titles connect"],
             ["Tap a caption ending in …", "Read all of it"]
         ]
@@ -83,8 +85,8 @@ function hintFor(view){
     if(view === "connections"){
 
         return touch()
-            ? "Tap a poster to see its connections · Zoom in to read them"
-            : "Click a poster to see its connections · Click again for details · Zoom in to read them";
+            ? "Tap a poster to focus on its story · Tap the middle one for details"
+            : "Click a poster to focus on its story · Click the middle one for details · Esc to go back";
 
     }
 

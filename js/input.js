@@ -7,7 +7,8 @@ import { nodeScreenRect } from "./nodes.js";
 import { edgeAtScreenPoint } from "./connections.js";
 import { swayOffset } from "./sway.js";
 import { project, projectNode, MAX_PITCH, REST_PITCH, MAX_SPIN } from "./depth.js";
-import { captionAt, toggleCaption, closeCaption, captionOpen, pickStory, pickedStory } from "./storyArcs.js";
+import { captionAt, toggleCaption, closeCaption, captionOpen } from "./storyArcs.js";
+import { focusStory, webFocusId } from "./viewManager.js";
 
 const viewport = document.getElementById("viewport");
 
@@ -602,21 +603,23 @@ function endGesture(e){
             getCurrentView()
         );
 
-        // Story Connections: a click picks a poster out (just
-        // its connections lit, js/storyArcs.js); clicking it
-        // again opens its card; clicking empty space shows
-        // them all again.
+        // Story Connections: a click on a poster focuses on
+        // its story (layout.js FOCUS MODE); on the one in the
+        // middle, opens its card; on empty space, goes back
+        // to the ring.
         if(getCurrentView() === "connections" && !graph.focus){
 
-            const index = node && !node.isBranch ? graph.nodes.indexOf(node) : null;
+            const id = node && !node.isBranch ? node.id : null;
 
-            if(index === null || index !== pickedStory()){
+            if(id !== webFocusId() && (id || webFocusId())){
 
-                pickStory(index);
+                focusStory(id);
 
                 return;
 
             }
+
+            if(!id) return;
 
         }
 
@@ -729,6 +732,23 @@ viewport.addEventListener("contextmenu", e => {
     if(!isUiTarget(e.target)) e.preventDefault();
 
 });
+
+// Esc in Story Connections' focus mode: back to the ring
+// (unless a card is open — Esc closes that first).
+window.addEventListener("keydown", e => {
+
+    if(e.key !== "Escape" || !webFocusId() || graph.focus) return;
+
+    const card = document.getElementById("movie-details-overlay");
+
+    if(card && (card.classList.contains("open") || card.classList.contains("dim"))) return;
+
+    // (Or the Controls list, js/controls.js.)
+    if(document.querySelector("#controls-card.open")) return;
+
+    focusStory(null);
+
+}, true);   // before the card's own Esc closes it
 
 // T: lay the map flat, or tip it back to where it opened.
 window.addEventListener("keydown", e => {

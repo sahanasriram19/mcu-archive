@@ -23,7 +23,7 @@ import {
 
 import { getWorld } from "./worlds.js";
 
-import { LAYOUTS, connectionEdges } from "./layout.js";
+import { LAYOUTS, connectionEdges, setWebFocus, webFocusId } from "./layout.js";
 import { notesReady } from "./storyLinks.js";
 import { VIEWS } from "./views.js";
 import { camera } from "./camera.js";
@@ -576,6 +576,10 @@ export function setView(key){
     const view = VIEWS.find(v=> v.key === key);
 
     if(!view) return;
+
+    // Opening a view (or resetting it) leaves Story
+    // Connections' focus mode.
+    setWebFocus(null);
 
     archive.view = key;
     currentView = key;
@@ -1328,6 +1332,34 @@ const TOP_UI_RESERVE = 60;   // px
 
 // Back to the default "whole map" framing, without
 // re-running the layout.
+//----------------------------------
+// STORY CONNECTIONS FOCUS (layout.js)
+//
+// Focus on a title (an id), or back to the ring (null):
+// the view is laid out again and framed, without counting
+// as a new view (no title card, no history entry).
+//----------------------------------
+
+export function focusStory(id){
+
+    const view = VIEWS.find(v => v.key === currentView);
+
+    if(!view || view.key !== "connections") return;
+
+    setWebFocus(id);
+
+    LAYOUTS[view.layout](graph.nodes);
+
+    setEdges(buildEdges(view.edges));
+
+    markMapDirty();
+
+    refitView();
+
+}
+
+export { webFocusId };
+
 export function refitView(){
 
     const view = VIEWS.find(v => v.key === currentView);
