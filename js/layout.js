@@ -1695,16 +1695,16 @@ export function layoutWatchlistChronology(nodes) {
 // Ideal length of a link, and the least room kept round a
 // poster (across, and up and down: posters are taller than
 // wide), in world units. Raise them to spread it all out.
-const WEB_LINK = 1250;
-const WEB_GAP_X = POSTER_W + 420;
-const WEB_GAP_Y = POSTER_H + 380;
+const WEB_LINK = 1900;
+const WEB_GAP_X = POSTER_W + 900;
+const WEB_GAP_Y = POSTER_H + 700;
 
 // How much room the web may take, in poster-sized spaces
 // (WEB_GAP) per title: lower packs it tighter.
-const WEB_FILL = 3.2;
+const WEB_FILL = 4.2;
 
 // Space between separate webs.
-const WEB_COMPONENT_GAP = 1500;
+const WEB_COMPONENT_GAP = 2400;
 
 // How long the web settles for (more = tidier, slower).
 const WEB_STEPS = 320;

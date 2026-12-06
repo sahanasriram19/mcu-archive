@@ -24,6 +24,13 @@
 // (renderStoryCaptions). Every point goes through
 // projectNode (js/depth.js), so they follow the map's tilt
 // and the posters' height.
+//
+// The Story Connections view (views.js "connections") draws
+// every link this way at once (renderWeb below): each arc
+// fades from blue at the earlier title to gold at the later
+// one, and captions show wherever there's room for them —
+// more as you zoom in. Hovering a poster lights its arcs
+// (blue in, gold out, as above) and puts its captions first.
 //==================================================
 
 import { graph } from "./graph.js";
@@ -84,11 +91,19 @@ export function startStoryFocus(node){
 
 }
 
+// The Story Connections view, with no "Show on map" focus
+// over it.
+function webActive(){
+
+    return !graph.focus && getCurrentView() === "connections" && graph.edges.length > 0;
+
+}
+
 // Is there anything to draw (so the map keeps redrawing
 // while the light flows, js/universe.js)?
 export function storyArcsActive(){
 
-    return !!(graph.focus && graph.focus.arcs);
+    return !!(graph.focus && graph.focus.arcs) || webActive();
 
 }
 
@@ -211,11 +226,13 @@ const SPOTS = [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8];
 // The first clear spot for a w × h box: on the arc, then
 // just above or below it, then a little further out or to
 // either side, from the middle of the arc outwards.
-function findSpot(pointAt, w, h, placed){
+function findSpot(pointAt, w, h, placed, onArc = false){
 
     const up = h / 2 + 14, side = w / 2 + 18;
 
-    const shifts = [
+    // (On the web, only right on the arc, so it's always
+    // clear which arc a caption belongs to.)
+    const shifts = onArc ? [[0, 0]] : [
         [0, 0], [0, -up], [0, up],
         [-side, 0], [side, 0], [0, -up * 2], [0, up * 2],
         [-side, -up], [side, -up], [-side, up], [side, up]
@@ -239,7 +256,7 @@ function findSpot(pointAt, w, h, placed){
 
 }
 
-function drawCaption(ctx, { id, label, rgb, pointAt }, placed){
+function drawCaption(ctx, { id, label, rgb, pointAt, optional, full }, placed){
 
     // Header: who links them; "★ ESSENTIAL" alone for a
     // hand-written link with no shared character.
@@ -249,19 +266,21 @@ function drawCaption(ctx, { id, label, rgb, pointAt }, placed){
 
     let size = measure(ctx, who, label.text, false);
 
-    let box = findSpot(pointAt, size.w, size.h, placed);
+    let box = findSpot(pointAt, size.w, size.h, placed, optional);
 
     // No room for the whole caption: just the names (and …,
     // to say there's more on a click).
-    if(!box && who){
+    if(!box && who && !full){
 
         who += "  …";
 
         size = measure(ctx, who, label.text, true);
 
-        box = findSpot(pointAt, size.w, size.h, placed);
+        box = findSpot(pointAt, size.w, size.h, placed, optional);
 
-        if(!box){
+        // (On the web, a caption with no room just waits for
+        // you to zoom in.)
+        if(!box && !optional){
 
             const p = pointAt(0.5);
 
@@ -270,6 +289,8 @@ function drawCaption(ctx, { id, label, rgb, pointAt }, placed){
         }
 
     }
+
+    if(!box && optional) return;
 
     if(!box) return;
 
@@ -344,6 +365,14 @@ function onMap(id){
 }
 
 export function renderStoryArcs(ctx, camera){
+
+    if(webActive()){
+
+        renderWeb(ctx, camera);
+
+        return;
+
+    }
 
     const focus = graph.focus;
 
@@ -478,6 +507,238 @@ export function renderStoryArcs(ctx, camera){
 let captionQueue = null;
 
 //--------------------------------------------------
+// The whole web (Story Connections view)
+//--------------------------------------------------
+
+// Each link's caption, worked out once per set of lines
+// (graph.edges changes whenever the view is laid out).
+let webLabelsFor = null;
+let webLabels = [];
+
+function labelsForEdges(){
+
+    if(webLabelsFor === graph.edges) return webLabels;
+
+    webLabelsFor = graph.edges;
+
+    webLabels = graph.edges.map(edge => {
+
+        const from = graph.nodes[edge.from], to = graph.nodes[edge.to];
+
+        if(!from || !to) return null;
+
+        const link = storyLinksFor(from).next.find(l => l.node.id === to.id)
+            || storyLinksFor(to).before.find(l => l.node.id === from.id);
+
+        if(!link) return null;
+
+        const names = link.chars.map(c => c.replace(/\s*\(.*\)$/, "").split(" ")[0]);
+
+        return {
+            who: names.length > 3 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", "),
+            text: link.note || link.reason || "",
+            essential: link.essential
+        };
+
+    });
+
+    return webLabels;
+
+}
+
+// How far an arc bows, and how bright: the rest, and the
+// ones of a hovered poster (the others step back).
+const WEB_ALPHA = 0.7;
+const WEB_DIM = 0.12;
+
+function renderWeb(ctx, camera){
+
+    const now = performance.now();
+
+    const hover = graph.hoverPoster;
+
+    const hovering = hover !== null && hover !== undefined;
+
+    const labels = labelsForEdges();
+
+    const W = window.innerWidth, H = window.innerHeight;
+
+    const width = Math.max(1.4, Math.min(3.6, 1.6 + camera.zoom * 4));
+
+    const arcs = [];
+
+    graph.edges.forEach((edge, i) => {
+
+        const from = graph.nodes[edge.from], to = graph.nodes[edge.to];
+
+        if(!from || !to || from.growHidden || to.growHidden) return;
+
+        const a = projectNode(from), b = projectNode(to);
+
+        if((a.x < 0 && b.x < 0) || (a.x > W && b.x > W) || (a.y < 0 && b.y < 0) || (a.y > H && b.y > H)) return;
+
+        const dx = b.x - a.x, dy = b.y - a.y;
+
+        const len = Math.hypot(dx, dy);
+
+        if(len < 4) return;
+
+        // Bowed towards the top of the screen, like the
+        // arcs above.
+        let nx = -dy / len, ny = dx / len;
+
+        if(ny > 0){ nx = -nx; ny = -ny; }
+
+        const bow = Math.min(260, len * 0.2);
+
+        const cx = (a.x + b.x) / 2 + nx * bow;
+        const cy = (a.y + b.y) / 2 + ny * bow;
+
+        // Hovered: blue for the links in, gold for the links
+        // out — as with "Show on map".
+        const role = !hovering ? "all"
+            : edge.to === hover ? "in"
+            : edge.from === hover ? "out"
+            : "dim";
+
+        arcs.push({ i, a, b, cx, cy, role, edge });
+
+    });
+
+    ctx.save();
+
+    ctx.globalCompositeOperation = "source-over";
+
+    ctx.lineCap = "round";
+
+    const stroke = (arc, style, w) => {
+
+        ctx.strokeStyle = style;
+        ctx.lineWidth = w;
+
+        ctx.beginPath();
+        ctx.moveTo(arc.a.x, arc.a.y);
+        ctx.quadraticCurveTo(arc.cx, arc.cy, arc.b.x, arc.b.y);
+        ctx.stroke();
+
+    };
+
+    // The dimmed ones first, so the lit ones sit on top.
+    arcs.sort((p, q) => (p.role === "dim" ? 0 : 1) - (q.role === "dim" ? 0 : 1));
+
+    arcs.forEach(arc => {
+
+        const lit = arc.role === "in" || arc.role === "out";
+
+        const alpha = arc.role === "dim" ? WEB_DIM : lit ? 1 : WEB_ALPHA;
+
+        const w = width * (arc.edge.essential ? 1.3 : 1) * (lit ? 1.25 : 1);
+
+        let glow, line;
+
+        if(lit){
+
+            const rgb = arc.role === "in" ? BEFORE_RGB : NEXT_RGB;
+
+            glow = `rgba(${rgb}, .22)`;
+            line = `rgba(${rgb}, .95)`;
+
+            // (A real glow only on the few lit arcs: blurring
+            // every arc each frame would slow the map down.)
+            ctx.shadowColor = `rgba(${rgb}, .6)`;
+
+        } else {
+
+            const grad = (k) => {
+
+                const g = ctx.createLinearGradient(arc.a.x, arc.a.y, arc.b.x, arc.b.y);
+
+                g.addColorStop(0, `rgba(${BEFORE_RGB}, ${k})`);
+                g.addColorStop(1, `rgba(${NEXT_RGB}, ${k})`);
+
+                return g;
+
+            };
+
+            glow = grad(0.18 * alpha);
+            line = grad(0.95 * alpha);
+
+        }
+
+        // Soft glow underneath…
+        ctx.setLineDash([]);
+        ctx.shadowBlur = lit ? 14 : 0;
+
+        stroke(arc, glow, w * 3.2);
+
+        // …then light flowing along it, earlier → later.
+        ctx.shadowBlur = lit ? 6 : 0;
+        ctx.setLineDash([14, 12]);
+        ctx.lineDashOffset = -(now * FLOW_SPEED) % 26;
+
+        stroke(arc, line, w);
+
+    });
+
+    ctx.restore();
+
+    // Captions: the hovered poster's first, then the
+    // essential links, then the rest from the middle of the
+    // screen outwards — each only where it fits.
+    const view = getCurrentView();
+
+    const mid = (arc) => Math.hypot((arc.a.x + arc.b.x) / 2 - W / 2, (arc.a.y + arc.b.y) / 2 - H / 2);
+
+    const rank = arc => (arc.role === "in" || arc.role === "out" ? 0 : arc.role === "dim" ? 2e6 : 1e6) - (arc.edge.essential ? 5e5 : 0) + mid(arc);
+
+    const jobs = arcs
+        .filter(arc => labels[arc.i] && (labels[arc.i].who || labels[arc.i].text))
+        .sort((p, q) => rank(p) - rank(q))
+        .map(arc => {
+
+            const { a, b, cx, cy } = arc;
+
+            const rgb = arc.role === "in" ? BEFORE_RGB : arc.role === "out" ? NEXT_RGB : NEXT_RGB;
+
+            return {
+                id: graph.nodes[arc.edge.from].id + "|" + graph.nodes[arc.edge.to].id,
+                label: labels[arc.i],
+                rgb,
+                optional: true,
+                // Just the names (no room for the description):
+                // only for a hovered poster's links, so the
+                // zoomed-out web isn't covered in name tags.
+                full: arc.role !== "in" && arc.role !== "out",
+                pointAt: t => ({
+                    x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * cx + t * t * b.x,
+                    y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * cy + t * t * b.y
+                })
+            };
+
+        });
+
+    // Clear of every poster on screen.
+    const posters = [];
+
+    graph.nodes.forEach(n => {
+
+        if(n.isBranch || n.growHidden || Math.abs(n.targetX) >= 50000) return;
+
+        const p = projectNode(n);
+
+        if(p.x < -200 || p.x > W + 200 || p.y < -200 || p.y > H + 200) return;
+
+        const w = posterSizeFor(n, view) * camera.zoom * (p.s || 1);
+
+        posters.push({ x: p.x - w / 2, y: p.y - w * 0.75, w, h: w * 1.5 });
+
+    });
+
+    captionQueue = { jobs, posters };
+
+}
+
+//--------------------------------------------------
 // Opening a caption (clicks come from js/input.js)
 //--------------------------------------------------
 
@@ -543,7 +804,7 @@ export function toggleCaption(id){
 
     openId = openId === id ? null : id;
 
-    openFor = graph.focus;
+    openFor = graph.focus || getCurrentView();
 
 }
 
@@ -605,8 +866,8 @@ export function renderStoryCaptions(ctx){
 
     openJob = null;
 
-    // A new focus (or none): nothing open.
-    if(openFor !== graph.focus) openId = null;
+    // A new focus, or another view: nothing open.
+    if(openFor !== (graph.focus || getCurrentView())) openId = null;
 
     if(!captionQueue || !storyArcsActive()){
 

@@ -252,9 +252,8 @@ export function renderConnections(ctx, camera, graph){
 
     }
 
+    // Story Connections: its arcs are drawn by storyArcs.js.
     if(currentView === "connections"){
-
-        renderStoryWeb(ctx, camera, graph);
 
         ctx.restore();
 
@@ -440,114 +439,6 @@ function drawColoured(ctx, camera, path, colour){
     ctx.stroke(path);
 
     ctx.restore();
-
-}
-
-//--------------------------------------------------
-// STORY CONNECTIONS (layout.js layoutConnections)
-//
-// Each link a gentle curve from the earlier title to the
-// later one, fading from blue (before) to amber (next) —
-// the colours of the story arcs (storyArcs.js) — with a
-// small arrow halfway along. Essential links are drawn
-// thicker. Hovering a poster lights its links and fades
-// the rest back.
-//--------------------------------------------------
-
-const WEB_BEFORE = "120, 190, 255";
-const WEB_NEXT = "255, 196, 90";
-
-// How far each line bows out, as a share of its length.
-const WEB_BEND = 0.12;
-
-function renderStoryWeb(ctx, camera, graph){
-
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-
-    const hover = graph.hoverPoster;
-
-    const dim = [], lit = [];
-
-    graph.edges.forEach(edge => {
-
-        const from = resolveAnchor(edge.from, graph);
-        const to = resolveAnchor(edge.to, graph);
-
-        if(!from || !to || from.growHidden || to.growHidden) return;
-
-        const { a, b } = projectEdge(from, to, {});
-
-        if((a.x < 0 && b.x < 0) || (a.x > w && b.x > w) || (a.y < 0 && b.y < 0) || (a.y > h && b.y > h)) return;
-
-        const on = hover === edge.from || hover === edge.to;
-
-        (hover !== null && hover !== undefined && !on ? dim : lit).push({ edge, a, b, on });
-
-    });
-
-    const hovering = hover !== null && hover !== undefined;
-
-    const base = Math.max(2.4 * camera.zoom, 1.1);
-
-    const draw = ({ edge, a, b, on }, alpha) => {
-
-        const dx = b.x - a.x, dy = b.y - a.y;
-
-        const len = Math.hypot(dx, dy);
-
-        if(len < 2) return;
-
-        // The bend, always to the same side of the way the
-        // story runs.
-        const cx = (a.x + b.x) / 2 - dy * WEB_BEND;
-        const cy = (a.y + b.y) / 2 + dx * WEB_BEND;
-
-        const grad = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-
-        grad.addColorStop(0, `rgba(${WEB_BEFORE}, ${alpha})`);
-        grad.addColorStop(1, `rgba(${WEB_NEXT}, ${alpha})`);
-
-        const width = base * (edge.essential ? 1.7 : 1) * (on ? 1.5 : 1);
-
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = width;
-
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-        ctx.stroke();
-
-        // The arrow, halfway along, pointing to the later title.
-        if(len < 40) return;
-
-        const mx = 0.25 * a.x + 0.5 * cx + 0.25 * b.x;
-        const my = 0.25 * a.y + 0.5 * cy + 0.25 * b.y;
-
-        const tx = b.x - a.x, ty = b.y - a.y;
-
-        const tl = Math.hypot(tx, ty) || 1;
-
-        const ux = tx / tl, uy = ty / tl;
-
-        const s = Math.min(Math.max(width * 3.2, 6), 16);
-
-        ctx.beginPath();
-        ctx.moveTo(mx + ux * s * 0.6, my + uy * s * 0.6);
-        ctx.lineTo(mx - ux * s * 0.5 - uy * s * 0.55, my - uy * s * 0.5 + ux * s * 0.55);
-        ctx.lineTo(mx - ux * s * 0.5 + uy * s * 0.55, my - uy * s * 0.5 - ux * s * 0.55);
-        ctx.closePath();
-
-        ctx.fillStyle = `rgba(255, 225, 170, ${alpha})`;
-        ctx.fill();
-
-    };
-
-    ctx.lineCap = "round";
-
-    dim.forEach(item => draw(item, 0.1));
-
-    lit.forEach(item => draw(item, hovering ? 1 : (item.edge.essential ? 0.85 : 0.55)));
 
 }
 
