@@ -193,7 +193,7 @@ function parse(hash){
 
     if(world === ALL_WORLDS){
 
-        if(view !== "complete" && view !== "scatter" && view !== "watched" &&
+        if(view !== "complete" && view !== "connections" && view !== "scatter" && view !== "watched" &&
             view !== "watchlist" && view !== "watchlistChrono") return null;
 
     } else if(!WORLDS[world] || viewDef.allOnly){
