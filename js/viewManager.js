@@ -1335,7 +1335,7 @@ const TOP_UI_RESERVE = 60;   // px
 //----------------------------------
 // STORY CONNECTIONS FOCUS (layout.js)
 //
-// Focus on a title (an id), or back to the ring (null):
+// Focus on a title (an id), or back to the full map (null):
 // the view is laid out again and framed, without counting
 // as a new view (no title card, no history entry).
 //----------------------------------

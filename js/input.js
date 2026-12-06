@@ -606,7 +606,7 @@ function endGesture(e){
         // Story Connections: a click on a poster focuses on
         // its story (layout.js FOCUS MODE); on the one in the
         // middle, opens its card; on empty space, goes back
-        // to the ring.
+        // to the full map.
         if(getCurrentView() === "connections" && !graph.focus){
 
             const id = node && !node.isBranch ? node.id : null;
@@ -733,7 +733,7 @@ viewport.addEventListener("contextmenu", e => {
 
 });
 
-// Esc in Story Connections' focus mode: back to the ring
+// Esc in Story Connections' focus mode: back to the full map
 // (unless a card is open — Esc closes that first).
 window.addEventListener("keydown", e => {
 
