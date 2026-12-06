@@ -60,18 +60,18 @@ export const VIEWS = [
 
     {
         // Every story connection at once (js/storyLinks.js):
-        // the titles that connect, gathered into webs, with a
-        // line from each to the next (layout.js
-        // layoutConnections, drawn by connections.js). On the
+        // the titles that connect, round a ring, with a line
+        // across it for each link (layout.js
+        // layoutConnections, drawn by storyArcs.js). On the
         // combined MCU it crosses worlds; in a world, just
-        // that world's. Hover a poster to pick out its lines.
+        // that world's. Click a poster to pick out its lines.
         key: "connections",
         label: "Story Connections",
         layout: "connections",
         edges: { mode: "story" },
-        // Fits the whole web to the screen; tipped back a
-        // little less than the mind maps, so the lines read.
-        camera: { x: 0, y: 0, zoom: 0.08, fit: 0.86, minZoom: 0.012, maxZoom: 0.4, userMinZoom: 0.012, pitch: 0.55 },
+        // Fits the whole ring to the screen; tipped back only
+        // a little, so it still reads as a circle.
+        camera: { x: 0, y: 0, zoom: 0.08, fit: 0.86, minZoom: 0.012, maxZoom: 0.4, userMinZoom: 0.012, pitch: 0.25, phonePitch: 0.25 },
         phone: {
             portrait:  { fit: 0.9, axis: "both" },
             landscape: { fit: 0.9, axis: "both" }
