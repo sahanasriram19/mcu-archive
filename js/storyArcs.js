@@ -34,7 +34,8 @@
 //==================================================
 
 import { graph } from "./graph.js";
-import { projectNode } from "./depth.js";
+import { project, projectNode } from "./depth.js";
+import { webCurvePoint } from "./layout.js";
 import { storyLinksFor } from "./storyLinks.js";
 import { focusOnMap } from "./upcoming.js";
 import { escapeHtml } from "./escape.js";
@@ -549,6 +550,9 @@ function labelsForEdges(){
 // How far an arc bows, and how bright: the rest, and the
 // ones of a hovered poster (the others step back).
 const WEB_ALPHA = 0.7;
+
+// Points each web arc is drawn through.
+const WEB_STEPS = 32;
 const WEB_DIM = 0.12;
 
 function renderWeb(ctx, camera){
@@ -575,24 +579,33 @@ function renderWeb(ctx, camera){
 
         const a = projectNode(from), b = projectNode(to);
 
-        if((a.x < 0 && b.x < 0) || (a.x > W && b.x > W) || (a.y < 0 && b.y < 0) || (a.y > H && b.y > H)) return;
+        // The curve the layout picked to miss every other
+        // poster (layout.js routeWeb), laid on the map and
+        // raised at each end to its poster's height.
+        const ga = project(from.x, from.y), gb = project(to.x, to.y);
 
-        const dx = b.x - a.x, dy = b.y - a.y;
+        const pointAt = t => {
 
-        const len = Math.hypot(dx, dy);
+            const w = webCurvePoint(from.x, from.y, to.x, to.y, edge.bend || 0, t);
 
-        if(len < 4) return;
+            const g = project(w.x, w.y);
 
-        // Bowed towards the top of the screen, like the
-        // arcs above.
-        let nx = -dy / len, ny = dx / len;
+            return {
+                x: g.x + (a.x - ga.x) * (1 - t) + (b.x - gb.x) * t,
+                y: g.y + (a.y - ga.y) * (1 - t) + (b.y - gb.y) * t
+            };
 
-        if(ny > 0){ nx = -nx; ny = -ny; }
+        };
 
-        const bow = Math.min(260, len * 0.2);
+        const pts = [];
 
-        const cx = (a.x + b.x) / 2 + nx * bow;
-        const cy = (a.y + b.y) / 2 + ny * bow;
+        for(let s = 0; s <= WEB_STEPS; s++) pts.push(pointAt(s / WEB_STEPS));
+
+        const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+
+        if(Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) return;
+
+        if(Math.hypot(b.x - a.x, b.y - a.y) < 4) return;
 
         // Hovered: blue for the links in, gold for the links
         // out — as with "Show on map".
@@ -601,7 +614,7 @@ function renderWeb(ctx, camera){
             : edge.from === hover ? "out"
             : "dim";
 
-        arcs.push({ i, a, b, cx, cy, role, edge });
+        arcs.push({ i, a, b, pts, pointAt, role, edge });
 
     });
 
@@ -617,8 +630,7 @@ function renderWeb(ctx, camera){
         ctx.lineWidth = w;
 
         ctx.beginPath();
-        ctx.moveTo(arc.a.x, arc.a.y);
-        ctx.quadraticCurveTo(arc.cx, arc.cy, arc.b.x, arc.b.y);
+        arc.pts.forEach((p, k) => k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
         ctx.stroke();
 
     };
@@ -696,7 +708,7 @@ function renderWeb(ctx, camera){
         .sort((p, q) => rank(p) - rank(q))
         .map(arc => {
 
-            const { a, b, cx, cy } = arc;
+            const { pointAt } = arc;
 
             const rgb = arc.role === "in" ? BEFORE_RGB : arc.role === "out" ? NEXT_RGB : NEXT_RGB;
 
@@ -709,10 +721,7 @@ function renderWeb(ctx, camera){
                 // only for a hovered poster's links, so the
                 // zoomed-out web isn't covered in name tags.
                 full: arc.role !== "in" && arc.role !== "out",
-                pointAt: t => ({
-                    x: (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * cx + t * t * b.x,
-                    y: (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * cy + t * t * b.y
-                })
+                pointAt
             };
 
         });

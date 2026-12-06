@@ -1721,7 +1721,8 @@ export function connectionEdges() {
             from: graph.nodes.indexOf(p.from),
             to: graph.nodes.indexOf(p.to),
             style: "story",
-            essential: p.essential
+            essential: p.essential,
+            bend: p.bend || 0
         }))
         .filter(e => e.from >= 0 && e.to >= 0);
 
@@ -1859,7 +1860,160 @@ function settleWeb(list, links) {
 
     }
 
+    // Finally, keep every line clear of the posters it
+    // doesn't join (routeWeb).
+    routeWeb(x, y, N, L, links);
+
     return list.map((n, i) => ({ n, x: x[i], y: y[i] }));
+
+}
+
+//--------------------------------------------------
+// Keeping lines off other posters
+//
+// A line that ran behind a poster would look as if it
+// connected to it too. Each line is a gentle curve, and
+// can bow either way, by a little or a lot (WEB_BENDS): it
+// takes the straightest bend that misses every other
+// poster. Where no bend does, the posters in the way are
+// moved off it, and everything is checked again, until no
+// line crosses a poster.
+//--------------------------------------------------
+
+// How far a line may bow, as a share of its length (the
+// straightest first).
+const WEB_BENDS = [0.12, -0.12, 0, 0.26, -0.26, 0.4, -0.4, 0.55, -0.55];
+
+// The room a poster takes on the map, with a clear margin
+// round it (half width, half height). Up and down it's
+// more than the poster itself, as the map is tipped back
+// and the posters stand up off it.
+const WEB_CLEAR_X = POSTER_W / 2 + 120;
+const WEB_CLEAR_Y = POSTER_H / 2 / 0.8 + 120;
+
+// Points checked along each line.
+const WEB_SAMPLES = 28;
+
+// A point on a line from (ax, ay) to (bx, by) bowed by
+// `bend` (the same curve storyArcs.js draws).
+export function webCurvePoint(ax, ay, bx, by, bend, t) {
+
+    const dx = bx - ax, dy = by - ay;
+
+    const cx = (ax + bx) / 2 - dy * bend;
+    const cy = (ay + by) / 2 + dx * bend;
+
+    const u = 1 - t;
+
+    return {
+        x: u * u * ax + 2 * u * t * cx + t * t * bx,
+        y: u * u * ay + 2 * u * t * cy + t * t * by
+    };
+
+}
+
+// The posters (by index) a line crosses, with where.
+function webCrossings(x, y, N, i, j, bend) {
+
+    const hits = [];
+
+    for (let s = 1; s < WEB_SAMPLES; s++) {
+
+        const p = webCurvePoint(x[i], y[i], x[j], y[j], bend, s / WEB_SAMPLES);
+
+        for (let m = 0; m < N; m++) {
+
+            if (m === i || m === j) continue;
+
+            if (Math.abs(p.x - x[m]) < WEB_CLEAR_X && Math.abs(p.y - y[m]) < WEB_CLEAR_Y) {
+
+                if (!hits.some(h => h.m === m)) hits.push({ m, p });
+
+            }
+
+        }
+
+    }
+
+    return hits;
+
+}
+
+function routeWeb(x, y, N, L, links) {
+
+    const bends = new Array(L.length).fill(WEB_BENDS[0]);
+
+    for (let round = 0; round < 60; round++) {
+
+        let blocked = 0;
+
+        L.forEach(([i, j], e) => {
+
+            // The straightest bend with the fewest posters in
+            // the way.
+            let best = null;
+
+            for (const bend of WEB_BENDS) {
+
+                const hits = webCrossings(x, y, N, i, j, bend);
+
+                if (!best || hits.length < best.hits.length) best = { bend, hits };
+
+                if (!hits.length) break;
+
+            }
+
+            bends[e] = best.bend;
+
+            if (!best.hits.length) return;
+
+            blocked++;
+
+            // Move each poster in the way straight off the
+            // line, whichever way is shorter (across, or up
+            // and down).
+            best.hits.forEach(({ m, p }) => {
+
+                const ox = x[m] - p.x, oy = y[m] - p.y;
+
+                const needX = WEB_CLEAR_X - Math.abs(ox) + 40;
+                const needY = WEB_CLEAR_Y - Math.abs(oy) + 40;
+
+                if (needX < needY) x[m] += (ox >= 0 ? 1 : -1) * needX;
+                else y[m] += (oy >= 0 ? 1 : -1) * needY;
+
+            });
+
+        });
+
+        if (!blocked) break;
+
+        // (Moving posters can bring two too close again.)
+        separate(x, y, N);
+
+        // Out of tries: settle for the clearest bends there
+        // are, where everything is now.
+        if (round === 59) L.forEach(([i, j], e) => {
+
+            let best = null;
+
+            for (const bend of WEB_BENDS) {
+
+                const n = webCrossings(x, y, N, i, j, bend).length;
+
+                if (!best || n < best.n) best = { bend, n };
+
+                if (!n) break;
+
+            }
+
+            bends[e] = best.bend;
+
+        });
+
+    }
+
+    links.forEach((link, e) => { link.bend = bends[e]; });
 
 }
 
