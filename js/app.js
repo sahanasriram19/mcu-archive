@@ -16,7 +16,7 @@ import {
 } from "./graph.js";
 
 import { updateArchive } from "./archive.js";
-import { setView, setWorldView, getCurrentView, getWorld } from "./viewManager.js";
+import { setView, setWorldView, getCurrentView, getWorld, focusStory, webFocusId } from "./viewManager.js";
 import { ALL_WORLDS } from "./worlds.js";
 
 import "./input.js";
@@ -396,6 +396,10 @@ async function followLink(link){
 
     }
 
+    // Story Connections focused on a title (its own entry,
+    // so Back goes to the whole map).
+    if(link.focus) focusStory(link.focus);
+
     openLinkedTitle(link.title);
 
 }
@@ -450,6 +454,9 @@ async function followHistory(link){
             (link.view !== "characters" || !link.character);
 
         if(!sameView) setWorldView(link.world, link.view);
+
+        // Story Connections: in or out of focus on a title.
+        if(link.view === "connections" && (webFocusId() || null) !== (link.focus || null)) focusStory(link.focus || null);
 
         if(link.title){
 

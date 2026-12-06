@@ -57,9 +57,11 @@ function buildEdges(recipe){
 
 // Story Connections laid out before the hand-written notes
 // (data/storyNotes.json) arrived: lay it out again with them.
+// (Keeping its focus, if a link opened it focused on a
+// title.)
 notesReady.then(() => {
 
-    if(currentView === "connections") setView("connections");
+    if(currentView === "connections") focusStory(webFocusId());
 
 });
 
@@ -1355,6 +1357,9 @@ export function focusStory(id){
     markMapDirty();
 
     refitView();
+
+    // The address bar follows the focus (js/links.js).
+    window.dispatchEvent(new CustomEvent("mcu:story-focus"));
 
 }
 

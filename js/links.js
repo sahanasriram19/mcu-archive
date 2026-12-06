@@ -9,12 +9,16 @@
 //   #/xmen/release                 a world's view
 //   #/mcu/characters/Tony%20Stark  a character journey
 //   #/spider/phases?title=nwh      ...with a title's card open
+//   #/mcu/connections?focus=endgame  Story Connections,
+//                                  focused on a title
 //
-// Each new view, and each details card you open, is its own
-// entry in the tab's history, so the browser's Back and
-// Forward buttons step through them:
+// Each new view, each details card you open, and each
+// title you focus on in Story Connections is its own entry
+// in the tab's history, so the browser's Back and Forward
+// buttons step through them:
 //
 //   landing page → Complete MCU → Phases → (Iron Man's card)
+//   Story Connections → Infinity War → Endgame → (back out)
 //
 // Back from a card closes it; Back from the first view goes
 // to the landing page. Closing a card with its × (or Esc)
@@ -27,7 +31,7 @@
 // follows Back / Forward / an edited address (onLinkChange).
 //==================================================
 
-import { getWorld, getCurrentView } from "./viewManager.js";
+import { getWorld, getCurrentView, webFocusId } from "./viewManager.js";
 import { getSelectedCharacter } from "./characters/characterJourney.js";
 import { VIEWS } from "./views.js";
 import { WORLDS, ALL_WORLDS } from "./worlds.js";
@@ -38,13 +42,19 @@ let applying = false;     // following Back/Forward: don't add entries
 let everActive = false;   // been inside the archive yet this visit
 
 // The link for a world + view (+ character, + open card).
-function hashFor(world, view, character, title){
+function hashFor(world, view, character, title, focus){
 
     let hash = `#/${world}/${view}`;
 
     if(view === "characters" && character) hash += "/" + encodeURIComponent(character);
 
-    if(title) hash += "?title=" + encodeURIComponent(title);
+    const params = [];
+
+    if(view === "connections" && focus) params.push("focus=" + encodeURIComponent(focus));
+
+    if(title) params.push("title=" + encodeURIComponent(title));
+
+    if(params.length) hash += "?" + params.join("&");
 
     return hash;
 
@@ -57,7 +67,7 @@ function build(){
 
     if(!world || !view) return "";
 
-    return hashFor(world, view, view === "characters" ? getSelectedCharacter() : null, titleId);
+    return hashFor(world, view, view === "characters" ? getSelectedCharacter() : null, titleId, webFocusId());
 
 }
 
@@ -98,6 +108,10 @@ window.addEventListener("mcu:view-changed", () => {
     write(!(first && location.hash));
 
 });
+
+// Story Connections focused on another title (or back to
+// the whole map): a new entry.
+window.addEventListener("mcu:story-focus", () => write(true));
 
 // Back to the landing page: no link there. Its own entry,
 // so Back returns to the archive.
@@ -220,7 +234,8 @@ function parse(hash){
         world,
         view,
         character: view === "characters" ? character : null,
-        title: params.get("title")
+        title: params.get("title"),
+        focus: view === "connections" ? params.get("focus") : null
     };
 
 }
