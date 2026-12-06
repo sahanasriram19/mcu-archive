@@ -23,7 +23,8 @@ import {
 
 import { getWorld } from "./worlds.js";
 
-import { LAYOUTS } from "./layout.js";
+import { LAYOUTS, connectionEdges } from "./layout.js";
+import { notesReady } from "./storyLinks.js";
 import { VIEWS } from "./views.js";
 import { camera } from "./camera.js";
 import { REST_PITCH, project } from "./depth.js";
@@ -48,9 +49,19 @@ function buildEdges(recipe){
 
     if(recipe.mode === "timelineTrail") return edgesTimelineTrail();
 
+    if(recipe.mode === "story") return connectionEdges();
+
     return [];
 
 }
+
+// Story Connections laid out before the hand-written notes
+// (data/storyNotes.json) arrived: lay it out again with them.
+notesReady.then(() => {
+
+    if(currentView === "connections") setView("connections");
+
+});
 
 //----------------------------------
 // FIT-TO-SCREEN CAMERA
@@ -216,7 +227,7 @@ const TILT_PAD = 24;          // px kept clear above and below
 
 function settleForTilt(cam, fit, view){
 
-    if((!cam.centre && !(view && view.key === "complete")) || isCompact()) return fit;
+    if((!cam.centre && !(view && (view.key === "complete" || view.key === "connections"))) || isCompact()) return fit;
 
     const nodes = visibleNodes();
 

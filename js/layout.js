@@ -11,7 +11,8 @@
 // exactly the same layout instead of drifting.
 //==================================================
 
-import { setBranchNodes, setHubs, worldNodes } from "./graph.js";
+import { graph, setBranchNodes, setHubs, worldNodes } from "./graph.js";
+import { storyLinksFor } from "./storyLinks.js";
 import { getSelectedCharacter } from "./characters/characterJourney.js";
 import { isCompact, isPortraitPhone } from "./responsive.js";
 import { groupName, getWorld, ALL_WORLDS } from "./worlds.js";
@@ -1675,6 +1676,399 @@ export function layoutWatchlistChronology(nodes) {
 
 }
 
+//--------------------------------------------------
+// STORY CONNECTIONS (every world, and each world)
+//
+// Every story link at once (js/storyLinks.js: shared
+// characters plus the hand-written notes) as one web:
+// titles that connect are pulled together, the rest push
+// apart, so each storyline gathers into its own cluster
+// with plenty of room between posters. Titles with no
+// connection at all are parked out of sight, as in
+// Watched. Separate webs (stories that never meet) are
+// laid side by side, biggest in the middle row.
+//
+// The lines (connectionEdges below, drawn by
+// connections.js) run from the earlier title to the later.
+//--------------------------------------------------
+
+// Ideal length of a link, and the least room kept round a
+// poster (across, and up and down: posters are taller than
+// wide), in world units. Raise them to spread it all out.
+const WEB_LINK = 1250;
+const WEB_GAP_X = POSTER_W + 420;
+const WEB_GAP_Y = POSTER_H + 380;
+
+// How much room the web may take, in poster-sized spaces
+// (WEB_GAP) per title: lower packs it tighter.
+const WEB_FILL = 3.2;
+
+// Space between separate webs.
+const WEB_COMPONENT_GAP = 1500;
+
+// How long the web settles for (more = tidier, slower).
+const WEB_STEPS = 320;
+
+// The links of the last web laid out: { from, to, essential }.
+let webPairs = [];
+
+// Links as edges for the view (viewManager.js), by index
+// into the map's titles.
+export function connectionEdges() {
+
+    return webPairs
+        .map(p => ({
+            from: graph.nodes.indexOf(p.from),
+            to: graph.nodes.indexOf(p.to),
+            style: "story",
+            essential: p.essential
+        }))
+        .filter(e => e.from >= 0 && e.to >= 0);
+
+}
+
+function webOrder(n) {
+
+    return typeof n.timeline === "number" ? n.timeline : 1e9;
+
+}
+
+// Lays one web out round (0, 0) and returns its nodes'
+// positions.
+function settleWeb(list, links) {
+
+    const N = list.length;
+
+    const index = new Map(list.map((n, i) => [n, i]));
+
+    // Start on a spiral in story order (earliest in the
+    // middle), so every run comes out the same.
+    const order = list.slice().sort((a, b) => webOrder(a) - webOrder(b) || (a.id < b.id ? -1 : 1));
+
+    const x = new Float64Array(N), y = new Float64Array(N);
+
+    order.forEach((n, k) => {
+
+        const i = index.get(n);
+
+        const a = k * 2.39996;
+        const r = Math.sqrt(k + 0.5) * WEB_LINK * 0.7;
+
+        x[i] = Math.cos(a) * r;
+        y[i] = Math.sin(a) * r;
+
+    });
+
+    const L = links.map(p => [index.get(p.from), index.get(p.to)]);
+
+    const k = WEB_LINK;
+
+    const dx = new Float64Array(N), dy = new Float64Array(N);
+
+    for (let step = 0; step < WEB_STEPS; step++) {
+
+        const heat = k * 0.6 * (1 - step / WEB_STEPS) + k * 0.02;
+
+        dx.fill(0);
+        dy.fill(0);
+
+        // Everything pushes everything else away…
+        for (let i = 0; i < N; i++) {
+
+            for (let j = i + 1; j < N; j++) {
+
+                let ox = x[i] - x[j], oy = y[i] - y[j];
+
+                let d2 = ox * ox + oy * oy;
+
+                if (d2 < 1) { ox = (i - j) || 1; oy = 1; d2 = ox * ox + oy * oy; }
+
+                const f = (k * k) / d2;
+
+                dx[i] += ox * f; dy[i] += oy * f;
+                dx[j] -= ox * f; dy[j] -= oy * f;
+
+            }
+
+        }
+
+        // …linked titles pull together…
+        L.forEach(([i, j]) => {
+
+            const ox = x[i] - x[j], oy = y[i] - y[j];
+
+            const d = Math.hypot(ox, oy) || 1;
+
+            const f = d / k;
+
+            dx[i] -= ox * f; dy[i] -= oy * f;
+            dx[j] += ox * f; dy[j] += oy * f;
+
+        });
+
+        // …and a gentle pull to the middle keeps it round.
+        for (let i = 0; i < N; i++) {
+
+            dx[i] -= x[i] * 0.01;
+            dy[i] -= y[i] * 0.01;
+
+            const d = Math.hypot(dx[i], dy[i]) || 1;
+
+            const move = Math.min(d, heat);
+
+            x[i] += dx[i] / d * move;
+            y[i] += dy[i] / d * move;
+
+        }
+
+    }
+
+    // Then nudge apart any posters still too close.
+    separate(x, y, N);
+
+    // The pull of a few long chains (a film series one after
+    // another) leaves long arms with a crowded middle: draw
+    // everything in towards the middle, a step at a time, and
+    // let the posters push each other back out, until the web
+    // is about evenly filled (WEB_FILL).
+    for (let round = 0; round < 12; round++) {
+
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+        for (let i = 0; i < N; i++) {
+
+            minX = Math.min(minX, x[i]); maxX = Math.max(maxX, x[i]);
+            minY = Math.min(minY, y[i]); maxY = Math.max(maxY, y[i]);
+
+        }
+
+        const area = (maxX - minX + WEB_GAP_X) * (maxY - minY + WEB_GAP_Y);
+
+        if (area <= N * WEB_GAP_X * WEB_GAP_Y * WEB_FILL) break;
+
+        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+
+        for (let i = 0; i < N; i++) {
+
+            x[i] = cx + (x[i] - cx) * 0.8;
+            y[i] = cy + (y[i] - cy) * 0.8;
+
+        }
+
+        separate(x, y, N);
+
+    }
+
+    return list.map((n, i) => ({ n, x: x[i], y: y[i] }));
+
+}
+
+// Pushes apart any two posters closer than the WEB_GAP.
+function separate(x, y, N) {
+
+    for (let pass = 0; pass < 200; pass++) {
+
+        let moved = false;
+
+        for (let i = 0; i < N; i++) {
+
+            for (let j = i + 1; j < N; j++) {
+
+                const ox = x[i] - x[j], oy = y[i] - y[j];
+
+                const ax = Math.abs(ox) / WEB_GAP_X, ay = Math.abs(oy) / WEB_GAP_Y;
+
+                const d = Math.hypot(ax, ay);
+
+                if (d >= 1) continue;
+
+                moved = true;
+
+                const push = (1 - d) / 2 + 0.01;
+
+                const ux = d > 0.001 ? ax / d : 1, uy = d > 0.001 ? ay / d : 0;
+
+                const sx = ox >= 0 ? 1 : -1, sy = oy >= 0 ? 1 : -1;
+
+                x[i] += sx * ux * push * WEB_GAP_X; y[i] += sy * uy * push * WEB_GAP_Y;
+                x[j] -= sx * ux * push * WEB_GAP_X; y[j] -= sy * uy * push * WEB_GAP_Y;
+
+            }
+
+        }
+
+        if (!moved) break;
+
+    }
+
+}
+
+export function layoutConnections(nodes) {
+
+    setHubs([]);
+    setBranchNodes([]);
+
+    // One copy of each title (the combined map shows a few
+    // twice).
+    const byId = new Map();
+
+    nodes.forEach(node => {
+
+        if (node.isBranch) return;
+
+        if (!byId.has(node.id)) byId.set(node.id, node);
+
+    });
+
+    // Every link, once, earlier title first.
+    const pairs = new Map();
+
+    byId.forEach(node => {
+
+        storyLinksFor(node).next.forEach(link => {
+
+            const to = byId.get(link.node.id);
+
+            if (!to || to === node) return;
+
+            const key = node.id < to.id ? node.id + "|" + to.id : to.id + "|" + node.id;
+
+            const had = pairs.get(key);
+
+            if (had) { had.essential = had.essential || !!link.essential; return; }
+
+            pairs.set(key, { from: node, to, essential: !!link.essential });
+
+        });
+
+    });
+
+    webPairs = [...pairs.values()];
+
+    // Who links to whom.
+    const near = new Map();
+
+    webPairs.forEach(p => {
+
+        (near.get(p.from) || near.set(p.from, []).get(p.from)).push(p.to);
+        (near.get(p.to) || near.set(p.to, []).get(p.to)).push(p.from);
+
+    });
+
+    // Parked: duplicates and titles with no links.
+    nodes.forEach(node => {
+
+        if (node.isBranch) return;
+
+        if (byId.get(node.id) !== node || !near.has(node)) {
+
+            node.targetX = 100000;
+            node.targetY = 100000;
+
+        }
+
+    });
+
+    // Separate webs.
+    const seen = new Set();
+    const webs = [];
+
+    near.forEach((_, start) => {
+
+        if (seen.has(start)) return;
+
+        const list = [];
+        const queue = [start];
+
+        seen.add(start);
+
+        while (queue.length) {
+
+            const n = queue.pop();
+
+            list.push(n);
+
+            near.get(n).forEach(m => { if (!seen.has(m)) { seen.add(m); queue.push(m); } });
+
+        }
+
+        const inWeb = new Set(list);
+
+        webs.push(settleWeb(list, webPairs.filter(p => inWeb.has(p.from))));
+
+    });
+
+    // Each web's box (posters included).
+    const boxes = webs.map(spots => {
+
+        const xs = spots.map(s => s.x), ys = spots.map(s => s.y);
+
+        const minX = Math.min(...xs) - POSTER_W / 2, maxX = Math.max(...xs) + POSTER_W / 2;
+        const minY = Math.min(...ys) - POSTER_H / 2, maxY = Math.max(...ys) + POSTER_H / 2;
+
+        return { spots, minX, minY, w: maxX - minX, h: maxY - minY };
+
+    }).sort((a, b) => b.spots.length - a.spots.length);
+
+    if (!boxes.length) return;
+
+    // Rows of webs, about the screen's shape.
+    const aspect = Math.min(2.4, Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight)));
+
+    const area = boxes.reduce((s, b) => s + (b.w + WEB_COMPONENT_GAP) * (b.h + WEB_COMPONENT_GAP), 0);
+
+    const rowW = Math.max(boxes[0].w, Math.sqrt(area * aspect));
+
+    const rows = [];
+    let row = null;
+
+    boxes.forEach(b => {
+
+        if (!row || row.w + WEB_COMPONENT_GAP + b.w > rowW) {
+
+            row = { items: [], w: -WEB_COMPONENT_GAP, h: 0 };
+
+            rows.push(row);
+
+        }
+
+        row.items.push(b);
+        row.w += WEB_COMPONENT_GAP + b.w;
+        row.h = Math.max(row.h, b.h);
+
+    });
+
+    const totalH = rows.reduce((s, r) => s + r.h, 0) + (rows.length - 1) * WEB_COMPONENT_GAP;
+
+    let top = -totalH / 2;
+
+    rows.forEach(r => {
+
+        let left = -r.w / 2;
+
+        r.items.forEach(b => {
+
+            const ox = left - b.minX;
+            const oy = top + (r.h - b.h) / 2 - b.minY;
+
+            b.spots.forEach(s => {
+
+                s.n.layout = "connections";
+                s.n.targetX = s.x + ox;
+                s.n.targetY = s.y + oy;
+
+            });
+
+            left += b.w + WEB_COMPONENT_GAP;
+
+        });
+
+        top += r.h + WEB_COMPONENT_GAP;
+
+    });
+
+}
+
 //==================================================
 // REGISTRY
 //==================================================
@@ -1684,6 +2078,7 @@ export const LAYOUTS = {
     complete: layoutComplete,
     multiverse: layoutMultiverse,
     scatter: layoutScatter,
+    connections: layoutConnections,
     watched: layoutWatched,
     watchlistRelease: layoutWatchlistRelease,
     watchlistChronology: layoutWatchlistChronology,

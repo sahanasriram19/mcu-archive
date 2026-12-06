@@ -203,9 +203,10 @@ const SECTIONS = [
         // poster scattered over the whole screen.
         world: ALL_WORLDS,
         title: "MCU",
-        views: ["complete", "scatter", "watched", "watchlist", "watchlistChrono"],
+        views: ["complete", "connections", "scatter", "watched", "watchlist", "watchlistChrono"],
         labels: {
             complete: "Complete MCU",
+            connections: "All Connections",
             scatter: "All Posters",
             watched: "Watched",
             watchlist: "Watchlist · Release",
