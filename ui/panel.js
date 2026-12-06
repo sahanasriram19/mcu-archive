@@ -341,6 +341,8 @@ const SECTIONS = [
     {
         world: "unscripted",
         title: "Unscripted World",
+        // Documentaries and specials: no story connections.
+        hide: ["connections"],
         labels: {
             complete: "Complete Unscripted",
             phases: "Groups",
@@ -521,7 +523,7 @@ SECTIONS.forEach(section => {
     // single world.
     const sectionViews = section.views
         ? VIEWS.filter(v => section.views.includes(v.key))
-        : VIEWS.filter(v => !v.allOnly);
+        : VIEWS.filter(v => !v.allOnly && !(section.hide || []).includes(v.key));
 
     sectionViews.forEach(view => {
 

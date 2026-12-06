@@ -1680,36 +1680,48 @@ export function layoutWatchlistChronology(nodes) {
 // STORY CONNECTIONS (every world, and each world)
 //
 // Every story link at once (js/storyLinks.js: shared
-// characters plus the hand-written notes) as one web:
-// titles that connect are pulled together, the rest push
-// apart, so each storyline gathers into its own cluster
-// with plenty of room between posters. Titles with no
-// connection at all are parked out of sight, as in
-// Watched. Separate webs (stories that never meet) are
-// laid side by side, biggest in the middle row.
+// characters plus the hand-written notes), laid out as a
+// story that flows left to right: each title sits in a
+// column after every title that leads into it, and the
+// titles in each column are put in the order that makes
+// the fewest lines cross (moved up or down, many times
+// over, towards the titles they connect to). A line that
+// skips columns runs through its own gap in each column
+// it passes, so lines never run behind a poster, and only
+// ever bend in the open space between columns.
 //
-// The lines (connectionEdges below, drawn by
-// connections.js) run from the earlier title to the later.
+// Titles with no connection at all are parked out of
+// sight, as in Watched. Separate stories (that never meet)
+// are laid one under another, biggest first.
+//
+// The lines (connectionEdges below, drawn by storyArcs.js)
+// run from the earlier title to the later.
 //--------------------------------------------------
 
-// Ideal length of a link, and the least room kept round a
-// poster (across, and up and down: posters are taller than
-// wide), in world units. Raise them to spread it all out.
-const WEB_LINK = 1900;
-const WEB_GAP_X = POSTER_W + 900;
-const WEB_GAP_Y = POSTER_H + 700;
+// Space between columns, and between posters in a column,
+// in world units. Raise them to spread it all out.
+const WEB_COLUMN = 1700;
+const WEB_ROW = POSTER_H + 620;
 
-// How much room the web may take, in poster-sized spaces
-// (WEB_GAP) per title: lower packs it tighter.
-const WEB_FILL = 4.2;
+// The room a line takes as it passes through a column.
+const WEB_LANE = 330;
 
-// Space between separate webs.
-const WEB_COMPONENT_GAP = 2400;
+// Space between separate stories.
+const WEB_COMPONENT_GAP = 2200;
 
-// How long the web settles for (more = tidier, slower).
-const WEB_STEPS = 320;
+// Passes at ordering each column (more = fewer crossings,
+// slower).
+const WEB_SWEEPS = 28;
 
-// The links of the last web laid out: { from, to, essential }.
+// Passes at lining titles up with what they connect to
+// (0 = each column simply stacked, centred).
+const WEB_STRAIGHTEN = 0;
+
+// Points per line between two columns.
+const WEB_SEGMENT_STEPS = 14;
+
+// The links of the last web laid out:
+// { from, to, essential, samples: [{x, y}…] }.
 let webPairs = [];
 
 // Links as edges for the view (viewManager.js), by index
@@ -1722,7 +1734,7 @@ export function connectionEdges() {
             to: graph.nodes.indexOf(p.to),
             style: "story",
             essential: p.essential,
-            bend: p.bend || 0
+            samples: p.samples || null
         }))
         .filter(e => e.from >= 0 && e.to >= 0);
 
@@ -1734,326 +1746,294 @@ function webOrder(n) {
 
 }
 
-// Lays one web out round (0, 0) and returns its nodes'
-// positions.
+// Lays one story out from (0, 0) and returns its titles'
+// places (and fills in each link's line, `samples`).
 function settleWeb(list, links) {
 
-    const N = list.length;
+    // Story order, for ties.
+    const rank = new Map(list.slice()
+        .sort((a, b) => webOrder(a) - webOrder(b) || (a.id < b.id ? -1 : 1))
+        .map((n, i) => [n, i]));
 
-    const index = new Map(list.map((n, i) => [n, i]));
+    //----------------------------------
+    // 1. Columns: each title one after the latest title
+    //    that leads into it. (A link that would loop back —
+    //    titles from two worlds whose story orders can't be
+    //    compared — is counted the other way round.)
+    //----------------------------------
 
-    // Start on a spiral in story order (earliest in the
-    // middle), so every run comes out the same.
-    const order = list.slice().sort((a, b) => webOrder(a) - webOrder(b) || (a.id < b.id ? -1 : 1));
+    const fwd = links.map(p => (rank.get(p.from) <= rank.get(p.to)) ? [p.from, p.to] : [p.to, p.from]);
 
-    const x = new Float64Array(N), y = new Float64Array(N);
+    const col = new Map(list.map(n => [n, 0]));
 
-    order.forEach((n, k) => {
+    const byRank = list.slice().sort((a, b) => rank.get(a) - rank.get(b));
 
-        const i = index.get(n);
+    byRank.forEach(n => {
 
-        const a = k * 2.39996;
-        const r = Math.sqrt(k + 0.5) * WEB_LINK * 0.7;
-
-        x[i] = Math.cos(a) * r;
-        y[i] = Math.sin(a) * r;
+        fwd.forEach(([a, b]) => { if (b === n) col.set(n, Math.max(col.get(n), col.get(a) + 1)); });
 
     });
 
-    const L = links.map(p => [index.get(p.from), index.get(p.to)]);
+    // Pull each title as far right as it can go towards the
+    // titles after it, so short side stories don't hang off
+    // the start with long lines.
+    for (let i = byRank.length - 1; i >= 0; i--) {
 
-    const k = WEB_LINK;
+        const n = byRank[i];
 
-    const dx = new Float64Array(N), dy = new Float64Array(N);
+        const outs = fwd.filter(([a]) => a === n).map(([, b]) => col.get(b));
 
-    for (let step = 0; step < WEB_STEPS; step++) {
+        if (outs.length) col.set(n, Math.max(col.get(n), Math.min(...outs) - 1));
 
-        const heat = k * 0.6 * (1 - step / WEB_STEPS) + k * 0.02;
+    }
 
-        dx.fill(0);
-        dy.fill(0);
+    const cols = Math.max(...list.map(n => col.get(n))) + 1;
 
-        // Everything pushes everything else away…
-        for (let i = 0; i < N; i++) {
+    //----------------------------------
+    // 2. A line that skips columns gets a waypoint in each
+    //    one it passes through.
+    //----------------------------------
 
-            for (let j = i + 1; j < N; j++) {
+    // Everything in each column: titles and waypoints.
+    const columns = Array.from({ length: cols }, () => []);
 
-                let ox = x[i] - x[j], oy = y[i] - y[j];
+    list.forEach(n => columns[col.get(n)].push({ node: n, up: [], down: [] }));
 
-                let d2 = ox * ox + oy * oy;
+    const slotOf = new Map();
 
-                if (d2 < 1) { ox = (i - j) || 1; oy = 1; d2 = ox * ox + oy * oy; }
+    columns.forEach(c => c.forEach(s => slotOf.set(s.node, s)));
 
-                const f = (k * k) / d2;
+    const chains = links.map((p, e) => {
 
-                dx[i] += ox * f; dy[i] += oy * f;
-                dx[j] -= ox * f; dy[j] -= oy * f;
+        const [a, b] = fwd[e];
+
+        const chain = [slotOf.get(a)];
+
+        for (let c = col.get(a) + 1; c < col.get(b); c++) {
+
+            const way = { node: null, up: [], down: [] };
+
+            columns[c].push(way);
+
+            chain.push(way);
+
+        }
+
+        chain.push(slotOf.get(b));
+
+        for (let k = 0; k < chain.length - 1; k++) {
+
+            chain[k].down.push(chain[k + 1]);
+            chain[k + 1].up.push(chain[k]);
+
+        }
+
+        // (Drawn from the earlier title to the later.)
+        return a === p.from ? chain : chain.slice().reverse();
+
+    });
+
+    //----------------------------------
+    // 3. Order each column: each item moves towards the
+    //    middle of what it connects to in the column before
+    //    (then after), sweeping back and forth.
+    //----------------------------------
+
+    columns.forEach(c => {
+
+        c.sort((s, t) => (s.node ? rank.get(s.node) : 1e9) - (t.node ? rank.get(t.node) : 1e9));
+
+        c.forEach((s, i) => { s.pos = i; });
+
+    });
+
+    const crossings = () => {
+
+        let total = 0;
+
+        for (let c = 0; c < cols - 1; c++) {
+
+            const segs = [];
+
+            columns[c].forEach(s => s.down.forEach(t => segs.push([s.pos, t.pos])));
+
+            for (let i = 0; i < segs.length; i++) {
+
+                for (let j = i + 1; j < segs.length; j++) {
+
+                    if ((segs[i][0] - segs[j][0]) * (segs[i][1] - segs[j][1]) < 0) total++;
+
+                }
 
             }
 
         }
 
-        // …linked titles pull together…
-        L.forEach(([i, j]) => {
+        return total;
 
-            const ox = x[i] - x[j], oy = y[i] - y[j];
-
-            const d = Math.hypot(ox, oy) || 1;
-
-            const f = d / k;
-
-            dx[i] -= ox * f; dy[i] -= oy * f;
-            dx[j] += ox * f; dy[j] += oy * f;
-
-        });
-
-        // …and a gentle pull to the middle keeps it round.
-        for (let i = 0; i < N; i++) {
-
-            dx[i] -= x[i] * 0.01;
-            dy[i] -= y[i] * 0.01;
-
-            const d = Math.hypot(dx[i], dy[i]) || 1;
-
-            const move = Math.min(d, heat);
-
-            x[i] += dx[i] / d * move;
-            y[i] += dy[i] / d * move;
-
-        }
-
-    }
-
-    // Then nudge apart any posters still too close.
-    separate(x, y, N);
-
-    // The pull of a few long chains (a film series one after
-    // another) leaves long arms with a crowded middle: draw
-    // everything in towards the middle, a step at a time, and
-    // let the posters push each other back out, until the web
-    // is about evenly filled (WEB_FILL).
-    for (let round = 0; round < 12; round++) {
-
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-
-        for (let i = 0; i < N; i++) {
-
-            minX = Math.min(minX, x[i]); maxX = Math.max(maxX, x[i]);
-            minY = Math.min(minY, y[i]); maxY = Math.max(maxY, y[i]);
-
-        }
-
-        const area = (maxX - minX + WEB_GAP_X) * (maxY - minY + WEB_GAP_Y);
-
-        if (area <= N * WEB_GAP_X * WEB_GAP_Y * WEB_FILL) break;
-
-        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-
-        for (let i = 0; i < N; i++) {
-
-            x[i] = cx + (x[i] - cx) * 0.8;
-            y[i] = cy + (y[i] - cy) * 0.8;
-
-        }
-
-        separate(x, y, N);
-
-    }
-
-    // Finally, keep every line clear of the posters it
-    // doesn't join (routeWeb).
-    routeWeb(x, y, N, L, links);
-
-    return list.map((n, i) => ({ n, x: x[i], y: y[i] }));
-
-}
-
-//--------------------------------------------------
-// Keeping lines off other posters
-//
-// A line that ran behind a poster would look as if it
-// connected to it too. Each line is a gentle curve, and
-// can bow either way, by a little or a lot (WEB_BENDS): it
-// takes the straightest bend that misses every other
-// poster. Where no bend does, the posters in the way are
-// moved off it, and everything is checked again, until no
-// line crosses a poster.
-//--------------------------------------------------
-
-// How far a line may bow, as a share of its length (the
-// straightest first).
-const WEB_BENDS = [0.12, -0.12, 0, 0.26, -0.26, 0.4, -0.4, 0.55, -0.55];
-
-// The room a poster takes on the map, with a clear margin
-// round it (half width, half height). Up and down it's
-// more than the poster itself, as the map is tipped back
-// and the posters stand up off it.
-const WEB_CLEAR_X = POSTER_W / 2 + 120;
-const WEB_CLEAR_Y = POSTER_H / 2 / 0.8 + 120;
-
-// Points checked along each line.
-const WEB_SAMPLES = 28;
-
-// A point on a line from (ax, ay) to (bx, by) bowed by
-// `bend` (the same curve storyArcs.js draws).
-export function webCurvePoint(ax, ay, bx, by, bend, t) {
-
-    const dx = bx - ax, dy = by - ay;
-
-    const cx = (ax + bx) / 2 - dy * bend;
-    const cy = (ay + by) / 2 + dx * bend;
-
-    const u = 1 - t;
-
-    return {
-        x: u * u * ax + 2 * u * t * cx + t * t * bx,
-        y: u * u * ay + 2 * u * t * cy + t * t * by
     };
 
-}
+    const snapshot = () => columns.map(c => c.slice());
 
-// The posters (by index) a line crosses, with where.
-function webCrossings(x, y, N, i, j, bend) {
+    let best = snapshot(), bestCross = crossings();
 
-    const hits = [];
+    for (let sweep = 0; sweep < WEB_SWEEPS; sweep++) {
 
-    for (let s = 1; s < WEB_SAMPLES; s++) {
+        const down = sweep % 2 === 0;
 
-        const p = webCurvePoint(x[i], y[i], x[j], y[j], bend, s / WEB_SAMPLES);
+        const order = down ? [...Array(cols).keys()].slice(1) : [...Array(cols).keys()].slice(0, -1).reverse();
 
-        for (let m = 0; m < N; m++) {
+        order.forEach(c => {
 
-            if (m === i || m === j) continue;
+            const column = columns[c];
 
-            if (Math.abs(p.x - x[m]) < WEB_CLEAR_X && Math.abs(p.y - y[m]) < WEB_CLEAR_Y) {
+            column.forEach(s => {
 
-                if (!hits.some(h => h.m === m)) hits.push({ m, p });
+                const near = down ? s.up : s.down;
 
-            }
+                // The median of its neighbours' places (or stay).
+                if (near.length) {
 
-        }
+                    const ps = near.map(t => t.pos).sort((x, y) => x - y);
 
-    }
+                    const m = ps.length >> 1;
 
-    return hits;
+                    s.key = ps.length % 2 ? ps[m] : (ps[m - 1] + ps[m]) / 2;
 
-}
-
-function routeWeb(x, y, N, L, links) {
-
-    const bends = new Array(L.length).fill(WEB_BENDS[0]);
-
-    for (let round = 0; round < 60; round++) {
-
-        let blocked = 0;
-
-        L.forEach(([i, j], e) => {
-
-            // The straightest bend with the fewest posters in
-            // the way.
-            let best = null;
-
-            for (const bend of WEB_BENDS) {
-
-                const hits = webCrossings(x, y, N, i, j, bend);
-
-                if (!best || hits.length < best.hits.length) best = { bend, hits };
-
-                if (!hits.length) break;
-
-            }
-
-            bends[e] = best.bend;
-
-            if (!best.hits.length) return;
-
-            blocked++;
-
-            // Move each poster in the way straight off the
-            // line, whichever way is shorter (across, or up
-            // and down).
-            best.hits.forEach(({ m, p }) => {
-
-                const ox = x[m] - p.x, oy = y[m] - p.y;
-
-                const needX = WEB_CLEAR_X - Math.abs(ox) + 40;
-                const needY = WEB_CLEAR_Y - Math.abs(oy) + 40;
-
-                if (needX < needY) x[m] += (ox >= 0 ? 1 : -1) * needX;
-                else y[m] += (oy >= 0 ? 1 : -1) * needY;
+                } else s.key = s.pos;
 
             });
 
+            column.sort((s, t) => s.key - t.key || s.pos - t.pos);
+
+            column.forEach((s, i) => { s.pos = i; });
+
         });
 
-        if (!blocked) break;
+        const now = crossings();
 
-        // (Moving posters can bring two too close again.)
-        separate(x, y, N);
+        if (now < bestCross) { bestCross = now; best = snapshot(); }
 
-        // Out of tries: settle for the clearest bends there
-        // are, where everything is now.
-        if (round === 59) L.forEach(([i, j], e) => {
+    }
 
-            let best = null;
+    best.forEach((c, i) => { columns[i] = c; c.forEach((s, k) => { s.pos = k; }); });
 
-            for (const bend of WEB_BENDS) {
+    //----------------------------------
+    // 4. Heights: each item drifts towards what it connects
+    //    to, keeping its order and room (a poster needs
+    //    WEB_ROW, a passing line WEB_LANE).
+    //----------------------------------
 
-                const n = webCrossings(x, y, N, i, j, bend).length;
+    const room = s => s.node ? WEB_ROW : WEB_LANE;
 
-                if (!best || n < best.n) best = { bend, n };
+    columns.forEach(c => {
 
-                if (!n) break;
+        let y = 0;
+
+        c.forEach((s, i) => {
+
+            if (i) y += (room(c[i - 1]) + room(s)) / 2;
+
+            s.y = y;
+
+        });
+
+        const mid = y / 2;
+
+        c.forEach(s => { s.y -= mid; });
+
+    });
+
+    for (let pass = 0; pass < WEB_STRAIGHTEN; pass++) {
+
+        const order = pass % 2 ? [...Array(cols).keys()].reverse() : [...Array(cols).keys()];
+
+        order.forEach(c => {
+
+            const column = columns[c];
+
+            column.forEach(s => {
+
+                const near = [...s.up, ...s.down];
+
+                if (near.length) s.want = near.reduce((sum, t) => sum + t.y, 0) / near.length;
+                else s.want = s.y;
+
+            });
+
+            // Keep order and room: place from the top, then
+            // from the bottom, and meet halfway.
+            const top = column.map(s => s.want);
+            const bottom = column.map(s => s.want);
+
+            for (let i = 1; i < column.length; i++) {
+
+                top[i] = Math.max(top[i], top[i - 1] + (room(column[i - 1]) + room(column[i])) / 2);
 
             }
 
-            bends[e] = best.bend;
+            for (let i = column.length - 2; i >= 0; i--) {
+
+                bottom[i] = Math.min(bottom[i], bottom[i + 1] - (room(column[i + 1]) + room(column[i])) / 2);
+
+            }
+
+            column.forEach((s, i) => { s.y = (top[i] + bottom[i]) / 2; });
+
+            // (Averaging can squeeze them again: one more push
+            // from the top keeps the room.)
+            for (let i = 1; i < column.length; i++) {
+
+                const min = column[i - 1].y + (room(column[i - 1]) + room(column[i])) / 2;
+
+                if (column[i].y < min) column[i].y = min;
+
+            }
 
         });
 
     }
 
-    links.forEach((link, e) => { link.bend = bends[e]; });
+    //----------------------------------
+    // 5. The lines: a smooth S-bend between each pair of
+    //    columns, level as they pass through a column.
+    //----------------------------------
 
-}
+    const xOf = c => c * WEB_COLUMN;
 
-// Pushes apart any two posters closer than the WEB_GAP.
-function separate(x, y, N) {
+    columns.forEach((c, ci) => c.forEach(s => { s.x = xOf(ci); }));
 
-    for (let pass = 0; pass < 200; pass++) {
+    links.forEach((p, e) => {
 
-        let moved = false;
+        const chain = chains[e];
 
-        for (let i = 0; i < N; i++) {
+        const samples = [{ x: chain[0].x, y: chain[0].y }];
 
-            for (let j = i + 1; j < N; j++) {
+        for (let k = 0; k < chain.length - 1; k++) {
 
-                const ox = x[i] - x[j], oy = y[i] - y[j];
+            const s = chain[k], t = chain[k + 1];
 
-                const ax = Math.abs(ox) / WEB_GAP_X, ay = Math.abs(oy) / WEB_GAP_Y;
+            const hx = (t.x - s.x) / 2;
 
-                const d = Math.hypot(ax, ay);
+            for (let q = 1; q <= WEB_SEGMENT_STEPS; q++) {
 
-                if (d >= 1) continue;
+                const u = q / WEB_SEGMENT_STEPS, v = 1 - u;
 
-                moved = true;
-
-                const push = (1 - d) / 2 + 0.01;
-
-                const ux = d > 0.001 ? ax / d : 1, uy = d > 0.001 ? ay / d : 0;
-
-                const sx = ox >= 0 ? 1 : -1, sy = oy >= 0 ? 1 : -1;
-
-                x[i] += sx * ux * push * WEB_GAP_X; y[i] += sy * uy * push * WEB_GAP_Y;
-                x[j] -= sx * ux * push * WEB_GAP_X; y[j] -= sy * uy * push * WEB_GAP_Y;
+                // Cubic with level ends.
+                samples.push({
+                    x: v * v * v * s.x + 3 * v * v * u * (s.x + hx) + 3 * v * u * u * (t.x - hx) + u * u * u * t.x,
+                    y: v * v * v * s.y + 3 * v * v * u * s.y + 3 * v * u * u * t.y + u * u * u * t.y
+                });
 
             }
 
         }
 
-        if (!moved) break;
+        p.samples = samples;
 
-    }
+    });
+
+    return list.map(n => ({ n, x: slotOf.get(n).x, y: slotOf.get(n).y }));
 
 }
 
@@ -2148,19 +2128,24 @@ export function layoutConnections(nodes) {
 
         const inWeb = new Set(list);
 
-        webs.push(settleWeb(list, webPairs.filter(p => inWeb.has(p.from))));
+        const links = webPairs.filter(p => inWeb.has(p.from));
+
+        webs.push({ spots: settleWeb(list, links), links });
 
     });
 
     // Each web's box (posters included).
-    const boxes = webs.map(spots => {
+    const boxes = webs.map(({ spots, links }) => {
 
         const xs = spots.map(s => s.x), ys = spots.map(s => s.y);
+
+        // (Lines can swing a little past the posters.)
+        links.forEach(p => p.samples.forEach(q => { ys.push(q.y); }));
 
         const minX = Math.min(...xs) - POSTER_W / 2, maxX = Math.max(...xs) + POSTER_W / 2;
         const minY = Math.min(...ys) - POSTER_H / 2, maxY = Math.max(...ys) + POSTER_H / 2;
 
-        return { spots, minX, minY, w: maxX - minX, h: maxY - minY };
+        return { spots, links, minX, minY, w: maxX - minX, h: maxY - minY };
 
     }).sort((a, b) => b.spots.length - a.spots.length);
 
@@ -2212,6 +2197,8 @@ export function layoutConnections(nodes) {
                 s.n.targetY = s.y + oy;
 
             });
+
+            b.links.forEach(p => p.samples.forEach(q => { q.x += ox; q.y += oy; }));
 
             left += b.w + WEB_COMPONENT_GAP;
 

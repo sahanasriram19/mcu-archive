@@ -35,7 +35,6 @@
 
 import { graph } from "./graph.js";
 import { project, projectNode } from "./depth.js";
-import { webCurvePoint } from "./layout.js";
 import { storyLinksFor } from "./storyLinks.js";
 import { focusOnMap } from "./upcoming.js";
 import { escapeHtml } from "./escape.js";
@@ -551,8 +550,9 @@ function labelsForEdges(){
 // ones of a hovered poster (the others step back).
 const WEB_ALPHA = 0.7;
 
-// Points each web arc is drawn through.
-const WEB_STEPS = 32;
+// How far in from the opening view (×) before every
+// line's caption shows.
+const WEB_CAPTION_ZOOM = 1.8;
 const WEB_DIM = 0.12;
 
 function renderWeb(ctx, camera){
@@ -579,27 +579,43 @@ function renderWeb(ctx, camera){
 
         const a = projectNode(from), b = projectNode(to);
 
-        // The curve the layout picked to miss every other
-        // poster (layout.js routeWeb), laid on the map and
-        // raised at each end to its poster's height.
+        // The line the layout drew between the posters
+        // (layout.js settleWeb), laid on the map and raised at
+        // each end to its poster's height. It's laid out for
+        // where the posters will settle, so it's moved along
+        // with them while they're still on their way.
+        const line = edge.samples;
+
+        if(!line || line.length < 2) return;
+
         const ga = project(from.x, from.y), gb = project(to.x, to.y);
 
-        const pointAt = t => {
+        const first = line[0], last = line[line.length - 1];
 
-            const w = webCurvePoint(from.x, from.y, to.x, to.y, edge.bend || 0, t);
+        const moveA = { x: from.x - first.x, y: from.y - first.y };
+        const moveB = { x: to.x - last.x, y: to.y - last.y };
 
-            const g = project(w.x, w.y);
+        const pts = line.map((q, k) => {
+
+            const t = k / (line.length - 1);
+
+            const g = project(q.x + moveA.x * (1 - t) + moveB.x * t, q.y + moveA.y * (1 - t) + moveB.y * t);
 
             return {
                 x: g.x + (a.x - ga.x) * (1 - t) + (b.x - gb.x) * t,
                 y: g.y + (a.y - ga.y) * (1 - t) + (b.y - gb.y) * t
             };
 
+        });
+
+        // A point along it (for its caption).
+        const pointAt = t => {
+
+            const f = t * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k;
+
+            return { x: pts[k].x + (pts[k + 1].x - pts[k].x) * u, y: pts[k].y + (pts[k + 1].y - pts[k].y) * u };
+
         };
-
-        const pts = [];
-
-        for(let s = 0; s <= WEB_STEPS; s++) pts.push(pointAt(s / WEB_STEPS));
 
         const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
 
@@ -703,8 +719,13 @@ function renderWeb(ctx, camera){
 
     const rank = arc => (arc.role === "in" || arc.role === "out" ? 0 : arc.role === "dim" ? 2e6 : 1e6) - (arc.edge.essential ? 5e5 : 0) + mid(arc);
 
+    // Fully zoomed out, only a hovered poster's captions:
+    // the rest show once you zoom in on an area.
+    const zoomedIn = camera.zoom >= (camera.openZoom || 0) * WEB_CAPTION_ZOOM;
+
     const jobs = arcs
         .filter(arc => labels[arc.i] && (labels[arc.i].who || labels[arc.i].text))
+        .filter(arc => zoomedIn || arc.role === "in" || arc.role === "out")
         .sort((p, q) => rank(p) - rank(q))
         .map(arc => {
 
