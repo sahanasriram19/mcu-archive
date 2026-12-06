@@ -765,7 +765,8 @@ function renderWeb(ctx, camera){
 
     const jobs = arcs
         .filter(arc => labels[arc.i] && (labels[arc.i].who || labels[arc.i].text))
-        .filter(arc => zoomedIn || arc.role === "in" || arc.role === "out")
+        // With a poster picked, only its own captions.
+        .filter(arc => hovering ? arc.role === "in" || arc.role === "out" : zoomedIn)
         .sort((p, q) => rank(p) - rank(q))
         .map(arc => {
 
