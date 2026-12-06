@@ -7,7 +7,7 @@ import { nodeScreenRect } from "./nodes.js";
 import { edgeAtScreenPoint } from "./connections.js";
 import { swayOffset } from "./sway.js";
 import { project, projectNode, MAX_PITCH, REST_PITCH, MAX_SPIN } from "./depth.js";
-import { captionAt, toggleCaption, closeCaption, captionOpen } from "./storyArcs.js";
+import { captionAt, toggleCaption, closeCaption, captionOpen, pickStory, pickedStory } from "./storyArcs.js";
 
 const viewport = document.getElementById("viewport");
 
@@ -70,7 +70,8 @@ function isUiTarget(target){
     return !!target.closest(
         "#view-panel, .character-dropdown, .search-container, " +
         "#movie-search-results, #movie-details-overlay, " +
-        ".character-panel, #countdown, #watch-banner, #watched-empty, #watchlist-empty"
+        ".character-panel, #countdown, #watch-banner, #watched-empty, #watchlist-empty, " +
+        "#controls-bar, #controls-card"
     );
 
 }
@@ -601,6 +602,23 @@ function endGesture(e){
             getCurrentView()
         );
 
+        // Story Connections: a click picks a poster out (just
+        // its connections lit, js/storyArcs.js); clicking it
+        // again opens its card; clicking empty space shows
+        // them all again.
+        if(getCurrentView() === "connections" && !graph.focus){
+
+            const index = node && !node.isBranch ? graph.nodes.indexOf(node) : null;
+
+            if(index === null || index !== pickedStory()){
+
+                pickStory(index);
+
+                return;
+
+            }
+
+        }
 
         if(node && !node.isBranch){
 

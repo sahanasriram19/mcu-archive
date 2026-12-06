@@ -29,7 +29,7 @@
 // every link this way at once (renderWeb below): each arc
 // fades from blue at the earlier title to gold at the later
 // one, and captions show wherever there's room for them —
-// more as you zoom in. Hovering a poster lights its arcs
+// more as you zoom in. Clicking a poster lights its arcs
 // (blue in, gold out, as above) and puts its captions first.
 //==================================================
 
@@ -90,6 +90,42 @@ export function startStoryFocus(node){
         });
 
 }
+
+//--------------------------------------------------
+// Picking a poster on the web (a click, js/input.js): its
+// arcs light up — blue in, gold out — and the rest step
+// back, until you click empty space (or press Esc). A new
+// layout (another view or world) drops the pick.
+//--------------------------------------------------
+
+let picked = null;       // index into graph.nodes
+let pickedFor = null;    // the edges it was picked on
+
+export function pickStory(index){
+
+    picked = index;
+
+    pickedFor = graph.edges;
+
+}
+
+export function pickedStory(){
+
+    return pickedFor === graph.edges ? picked : null;
+
+}
+
+window.addEventListener("keydown", e => {
+
+    if(e.key !== "Escape" || picked === null || graph.focus) return;
+
+    const card = document.getElementById("movie-details-overlay");
+
+    if(card && card.classList.contains("open")) return;
+
+    picked = null;
+
+});
 
 // The Story Connections view, with no "Show on map" focus
 // over it.
@@ -559,7 +595,11 @@ function renderWeb(ctx, camera){
 
     const now = performance.now();
 
-    const hover = graph.hoverPoster;
+    // The poster you've picked (a click, js/input.js): only
+    // its arcs are lit.
+    if(pickedFor !== graph.edges) picked = null;
+
+    const hover = picked;
 
     const hovering = hover !== null && hover !== undefined;
 
@@ -710,7 +750,7 @@ function renderWeb(ctx, camera){
 
     ctx.restore();
 
-    // Captions: the hovered poster's first, then the
+    // Captions: the picked poster's first, then the
     // essential links, then the rest from the middle of the
     // screen outwards — each only where it fits.
     const view = getCurrentView();
@@ -719,7 +759,7 @@ function renderWeb(ctx, camera){
 
     const rank = arc => (arc.role === "in" || arc.role === "out" ? 0 : arc.role === "dim" ? 2e6 : 1e6) - (arc.edge.essential ? 5e5 : 0) + mid(arc);
 
-    // Fully zoomed out, only a hovered poster's captions:
+    // Fully zoomed out, only a picked poster's captions:
     // the rest show once you zoom in on an area.
     const zoomedIn = camera.zoom >= (camera.openZoom || 0) * WEB_CAPTION_ZOOM;
 
@@ -739,7 +779,7 @@ function renderWeb(ctx, camera){
                 rgb,
                 optional: true,
                 // Just the names (no room for the description):
-                // only for a hovered poster's links, so the
+                // only for a picked poster's links, so the
                 // zoomed-out web isn't covered in name tags.
                 full: arc.role !== "in" && arc.role !== "out",
                 pointAt

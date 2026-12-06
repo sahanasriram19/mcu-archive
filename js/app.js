@@ -39,6 +39,7 @@ import { canonicalId } from "./watched.js";
 import "./watchedView.js";
 import "./watchlistView.js";
 import "./viewTitle.js";
+import "./controls.js";
 
 //==========================================
 // LANDING
